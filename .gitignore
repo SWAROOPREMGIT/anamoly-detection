@@ -10,3 +10,5 @@ results/*.png
 !results/*.npy
 .ipynb_checkpoints/
 src_old/
+__pycache__/
+*.py[cod]
