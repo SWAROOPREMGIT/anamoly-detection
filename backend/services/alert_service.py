@@ -51,7 +51,7 @@ def _save_alerts(alerts: List[Dict]) -> None:
 def generate_alert(
     detection_id: str,
     detection_class: str,
-    confidence: float,
+    confidence: Optional[float],
     filename: str,
     event_timestamp_seconds: Optional[float] = None,
 ) -> Dict[str, Any]:
@@ -61,13 +61,25 @@ def generate_alert(
     Args:
         detection_id: ID of the detection that triggered the alert.
         detection_class: Predicted class label.
-        confidence: Prediction confidence.
+        confidence: Prediction confidence, or None if uncalibrated.
         filename: Original video filename.
         event_timestamp_seconds: Optional event time within the video.
 
     Returns:
         The newly created alert dictionary.
     """
+
+    if confidence is not None:
+        message = (
+            f"{detection_class} detected with "
+            f"{confidence:.1%} confidence in {filename}"
+        )
+        confidence_value = round(confidence, 4)
+    else:
+        message = (
+            f"Possible {detection_class.lower()} detected in {filename}"
+        )
+        confidence_value = None
 
     alert: Dict[str, Any] = {
         "id": str(uuid.uuid4()),
@@ -76,12 +88,9 @@ def generate_alert(
         "severity": Config.SEVERITY_MAP.get(
             detection_class, "low"
         ),
-        "confidence": round(confidence, 4),
+        "confidence": confidence_value,
         "filename": filename,
-        "message": (
-            f"{detection_class} detected with "
-            f"{confidence:.1%} confidence in {filename}"
-        ),
+        "message": message,
         "acknowledged": False,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "event_timestamp_seconds": event_timestamp_seconds,

@@ -3,7 +3,7 @@
 Experimental intrusion detection using MediaPipe Pose Landmarker.
 
 Estimates a person's bounding box from visible pose landmarks and checks
-whether it overlaps a configured restricted zone.
+whether the person's bounding-box centre enters a configured restricted zone.
 """
 
 import logging
@@ -24,9 +24,17 @@ MODEL_PATH = os.path.join(
     "models",
     "pose_landmarker_lite.task"
 )
+
 SAMPLE_FPS = 5
 LANDMARK_VISIBILITY_THRESHOLD = 0.5
 PERSISTENCE_FRAMES = 2
+ENTRY_MARGIN = 0.03
+
+# Require 3 seconds of confirmed outside detections before ending an event.
+OUTSIDE_RESET_FRAMES = 15
+
+# Allow brief pose-detection failures.
+MISSING_RESET_FRAMES = 5
 
 
 def analyze_intrusion_video(video_path: str) -> dict:
@@ -41,8 +49,7 @@ def analyze_intrusion_video(video_path: str) -> dict:
             f"Pose model not found: {MODEL_PATH}"
         )
 
-    zone = Config.INTRUSION_ZONE
-    x_min, y_min, x_max, y_max = zone
+    x_min, y_min, x_max, y_max = Config.INTRUSION_ZONE
 
     options = vision.PoseLandmarkerOptions(
         base_options=BaseOptions(
@@ -62,6 +69,7 @@ def analyze_intrusion_video(video_path: str) -> dict:
         raise ValueError("Could not open the uploaded video.")
 
     fps = capture.get(cv2.CAP_PROP_FPS)
+
     if not fps or fps <= 0:
         fps = 30.0
 
@@ -69,6 +77,9 @@ def analyze_intrusion_video(video_path: str) -> dict:
 
     frames_analyzed = 0
     consecutive_inside = 0
+    consecutive_outside = 0
+    consecutive_missing = 0
+
     intrusion_active = False
     events = []
     frame_index = 0
@@ -93,7 +104,8 @@ def analyze_intrusion_video(video_path: str) -> dict:
                 frames_analyzed += 1
 
                 rgb_frame = cv2.cvtColor(
-                    frame, cv2.COLOR_BGR2RGB
+                    frame,
+                    cv2.COLOR_BGR2RGB
                 )
 
                 mp_image = mp.Image(
@@ -106,10 +118,13 @@ def analyze_intrusion_video(video_path: str) -> dict:
                 )
 
                 result = landmarker.detect_for_video(
-                    mp_image, timestamp_ms
+                    mp_image,
+                    timestamp_ms
                 )
 
+                person_detected = False
                 person_inside = False
+                person_box = None
 
                 if result.pose_landmarks:
                     landmarks = result.pose_landmarks[0]
@@ -122,6 +137,8 @@ def analyze_intrusion_video(video_path: str) -> dict:
                     ]
 
                     if len(visible_points) >= 5:
+                        person_detected = True
+
                         person_x_min = min(
                             point.x for point in visible_points
                         )
@@ -135,17 +152,29 @@ def analyze_intrusion_video(video_path: str) -> dict:
                             point.y for point in visible_points
                         )
 
-                        # Check whether the estimated person box
-                        # overlaps the restricted zone.
-                        person_inside = (
-                            person_x_max >= x_min
-                            and person_x_min <= x_max
-                            and person_y_max >= y_min
-                            and person_y_min <= y_max
+                        person_box = (
+                            round(person_x_min, 3),
+                            round(person_y_min, 3),
+                            round(person_x_max, 3),
+                            round(person_y_max, 3),
                         )
 
+                        person_center_x = (
+                            person_x_min + person_x_max
+                        ) / 2
+
+                        person_center_y = (
+                            person_y_min + person_y_max
+                        ) / 2
+                        person_inside = (
+                            (x_min + ENTRY_MARGIN)
+                            <= person_center_x <= x_max
+                            and y_min <= person_center_y <= y_max
+                            )
                 if person_inside:
                     consecutive_inside += 1
+                    consecutive_outside = 0
+                    consecutive_missing = 0
 
                     if (
                         consecutive_inside >= PERSISTENCE_FRAMES
@@ -153,11 +182,14 @@ def analyze_intrusion_video(video_path: str) -> dict:
                     ):
                         intrusion_active = True
 
+                        event_timestamp = round(
+                            current_index / fps,
+                            2
+                        )
+
                         events.append({
                             "event": "Possible intrusion",
-                            "timestamp_seconds": round(
-                                current_index / fps, 2
-                            ),
+                            "timestamp_seconds": event_timestamp,
                             "zone": {
                                 "x_min": x_min,
                                 "y_min": y_min,
@@ -166,9 +198,62 @@ def analyze_intrusion_video(video_path: str) -> dict:
                             }
                         })
 
+                        logger.info(
+                            "Intrusion started at %.2f seconds",
+                            event_timestamp
+                        )
+
+                elif person_detected:
+                    consecutive_inside = 0
+                    consecutive_missing = 0
+
+                    if intrusion_active:
+                        consecutive_outside += 1
+
+                        if (
+                            consecutive_outside
+                            >= OUTSIDE_RESET_FRAMES
+                        ):
+                            intrusion_active = False
+                            consecutive_outside = 0
+
+                            logger.info(
+                                "Intrusion ended at %.2f seconds",
+                                current_index / fps
+                            )
+                    else:
+                        consecutive_outside = 0
+
                 else:
                     consecutive_inside = 0
-                    intrusion_active = False
+                    consecutive_outside = 0
+                    consecutive_missing += 1
+
+                    if (
+                        intrusion_active
+                        and consecutive_missing >= MISSING_RESET_FRAMES
+                    ):
+                        intrusion_active = False
+                        consecutive_missing = 0
+
+                        logger.info(
+                            "Intrusion reset after missing pose detections "
+                            "at %.2f seconds",
+                            current_index / fps
+                        )
+
+                logger.info(
+                    "Intrusion frame %.2fs | detected=%s | "
+                    "inside=%s | bbox=%s | active=%s | "
+                    "outside_count=%d | missing_count=%d",
+                    current_index / fps,
+                    person_detected,
+                    person_inside,
+                    person_box,
+                    intrusion_active,
+                    consecutive_outside,
+                    consecutive_missing,
+                )
 
     finally:
         capture.release()
@@ -184,6 +269,6 @@ def analyze_intrusion_video(video_path: str) -> dict:
             "y_max": y_max,
         },
         "model": "MediaPipe PoseLandmarker Lite",
-        "method": "Pose-landmark bounding-box zone overlap",
+        "method": "Pose-landmark bounding-box centre zone detection",
         "experimental": True,
     }

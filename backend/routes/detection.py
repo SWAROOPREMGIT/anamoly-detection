@@ -173,7 +173,7 @@ def detect_intrusion():
                 alert = generate_alert(
     detection_id=generate_unique_filename("intrusion"),
     detection_class="Intrusion",
-    confidence=1.0,
+    confidence=None,
     filename=original_filename,
     event_timestamp_seconds=event.get("timestamp_seconds"),
 )
