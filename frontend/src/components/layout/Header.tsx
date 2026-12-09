@@ -1,13 +1,21 @@
 import { useState, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
-import { Bell, Wifi, Cpu, Clock, RefreshCw, Maximize2, Minimize2 } from 'lucide-react';
+import { Bell, Wifi, Cpu, Clock, RefreshCw, Maximize2, Minimize2, Bot, Pause, Play } from 'lucide-react';
 import { useApi } from '../../hooks/useApi';
 
 interface HeaderProps {
   sidebarCollapsed: boolean;
+  onReplayBoot?: () => void;
+  motionPaused?: boolean;
+  onToggleMotion?: () => void;
 }
 
-export default function Header({ sidebarCollapsed }: HeaderProps) {
+export default function Header({
+  sidebarCollapsed,
+  onReplayBoot,
+  motionPaused = false,
+  onToggleMotion,
+}: HeaderProps) {
   const location = useLocation();
   const [timeStr, setTimeStr] = useState<string>('');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -78,7 +86,7 @@ export default function Header({ sidebarCollapsed }: HeaderProps) {
 
   return (
     <header
-      className={`fixed top-0 right-0 z-30 h-16 border-b border-white/[0.06] bg-[#0a0a0f]/80 backdrop-blur-xl transition-all duration-300 px-6 flex items-center justify-between ${
+      className={`fixed top-0 right-0 z-30 h-16 border-b border-white/[0.1] gloss-bar transition-all duration-300 px-6 flex items-center justify-between ${
         sidebarCollapsed ? 'left-20' : 'left-64'
       }`}
     >
@@ -137,6 +145,36 @@ export default function Header({ sidebarCollapsed }: HeaderProps) {
         >
           <RefreshCw className="w-4 h-4 active:rotate-180 transition-transform duration-500" />
         </button>
+
+        {/* Pause / Resume Background Motion */}
+        {onToggleMotion && (
+          <button
+            type="button"
+            onClick={onToggleMotion}
+            title={motionPaused ? 'Resume Background Animation' : 'Pause Background Animation'}
+            aria-label={motionPaused ? 'Resume background animation' : 'Pause background animation'}
+            className="hidden sm:flex p-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 hover:text-white border border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-all"
+          >
+            {motionPaused ? (
+              <Play className="w-4 h-4 text-cyan-400" />
+            ) : (
+              <Pause className="w-4 h-4 text-cyan-400" />
+            )}
+          </button>
+        )}
+
+        {/* Replay 3D Robotics Boot Sequence */}
+        {onReplayBoot && (
+          <button
+            type="button"
+            onClick={onReplayBoot}
+            title="Replay 3D Robotics Boot Sequence"
+            aria-label="Replay 3D robotics boot sequence"
+            className="hidden sm:flex p-2 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 hover:text-cyan-200 border border-cyan-400/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] transition-all"
+          >
+            <Bot className="w-4 h-4" />
+          </button>
+        )}
 
         {/* Fullscreen Toggle */}
         <button

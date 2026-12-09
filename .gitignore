@@ -12,3 +12,6 @@ results/*.png
 src_old/
 __pycache__/
 *.py[cod]
+.env
+frontend/node_modules/
+backend/uploads/

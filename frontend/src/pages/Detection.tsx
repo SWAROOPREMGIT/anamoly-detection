@@ -117,7 +117,7 @@ export default function Detection() {
         </div>
 
         {/* Video Upload Section */}
-        <div className="p-6 rounded-3xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl shadow-xl">
+        <div className="p-6 rounded-3xl gloss-panel">
           <VideoUploader
             onUpload={handleUpload}
             isUploading={isUploading}

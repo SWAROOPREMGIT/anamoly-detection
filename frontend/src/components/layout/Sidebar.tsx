@@ -59,7 +59,7 @@ const navItems = [
 export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   return (
     <aside
-      className={`fixed top-0 left-0 z-40 h-screen transition-all duration-300 ease-in-out border-r border-white/[0.06] bg-[#0a0a0f]/90 backdrop-blur-2xl flex flex-col justify-between ${
+      className={`fixed top-0 left-0 z-40 h-screen transition-all duration-300 ease-in-out border-r border-white/[0.1] gloss-bar flex flex-col justify-between ${
         collapsed ? 'w-20' : 'w-64'
       }`}
     >

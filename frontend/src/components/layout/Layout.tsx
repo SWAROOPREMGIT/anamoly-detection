@@ -1,34 +1,34 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import AmbientGlossBackdrop from '../three/AmbientGlossBackdrop';
 
 interface LayoutProps {
   children: ReactNode;
+  onReplayBoot?: () => void;
 }
 
-export default function Layout({ children }: LayoutProps) {
+export default function Layout({ children, onReplayBoot }: LayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [motionPaused, setMotionPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   return (
-    <div className="min-h-screen bg-[#07070a] text-zinc-200 relative selection:bg-cyan-500/30 selection:text-white">
-      {/* Background ambient lighting effects */}
-      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-        {/* Top-right subtle cyan ambient light */}
-        <div className="absolute -top-40 -right-40 w-96 h-96 rounded-full bg-cyan-600/10 blur-[140px]" />
-        {/* Bottom-left subtle purple ambient light */}
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 rounded-full bg-purple-600/10 blur-[140px]" />
-        {/* Center blue wash */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] rounded-full bg-blue-900/[0.04] blur-[180px]" />
-        {/* Subtle grid pattern */}
-        <div
-          className="absolute inset-0 opacity-[0.015]"
-          style={{
-            backgroundImage: `linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)`,
-            backgroundSize: '40px 40px',
-          }}
-        />
-      </div>
+    <div className="min-h-screen bg-[#04060d] text-zinc-200 relative selection:bg-cyan-500/30 selection:text-white">
+      {/* Moving Animated Liquid-Aurora + 3D Particle Backdrop */}
+      <AmbientGlossBackdrop
+        paused={motionPaused}
+        reducedMotion={reducedMotion}
+      />
 
       {/* Main Structural Components */}
       <Sidebar
@@ -36,7 +36,12 @@ export default function Layout({ children }: LayoutProps) {
         onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
       />
 
-      <Header sidebarCollapsed={sidebarCollapsed} />
+      <Header
+        sidebarCollapsed={sidebarCollapsed}
+        onReplayBoot={onReplayBoot}
+        motionPaused={motionPaused}
+        onToggleMotion={() => setMotionPaused((prev) => !prev)}
+      />
 
       {/* Dynamic Content Area */}
       <main
@@ -49,12 +54,12 @@ export default function Layout({ children }: LayoutProps) {
         </div>
 
         {/* Global Footer */}
-        <footer className="border-t border-white/[0.04] py-4 px-8 text-center text-xs font-mono text-zinc-400 flex flex-col sm:flex-row items-center justify-between gap-2">
+        <footer className="gloss-bar border-t border-white/[0.08] py-4 px-8 text-center text-xs font-mono text-zinc-400 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>
             ANOMALY DETECTION & VIOLENCE RECOGNITION // POWERED BY CONVLSTM
           </span>
           <span className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.9)]" />
             STATION ID: SEC-TERMINAL-01
           </span>
         </footer>

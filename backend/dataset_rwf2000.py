@@ -78,8 +78,7 @@ class RWF2000Dataset:
                 if fname.lower().endswith((".mp4", ".avi", ".mkv", ".mov")):
                     self.samples.append((os.path.join(nonfight_dir, fname), label_nonfight))
 
-        random.seed(42)
-        random.shuffle(self.samples)
+        random.Random(42).shuffle(self.samples)
 
     def __len__(self) -> int:
         return len(self.samples)

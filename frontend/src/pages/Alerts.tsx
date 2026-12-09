@@ -70,7 +70,7 @@ export default function Alerts() {
 
         {/* Stats Row */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl">
+          <div className="p-4 rounded-2xl gloss-card">
             <span className="text-[10px] font-mono uppercase text-zinc-400 block mb-1">
               Total Incidents
             </span>
@@ -79,7 +79,7 @@ export default function Alerts() {
             </span>
           </div>
 
-          <div className="p-4 rounded-2xl bg-rose-950/20 border border-rose-500/30 backdrop-blur-xl">
+          <div className="p-4 rounded-2xl gloss-card border-rose-500/35 bg-rose-950/25">
             <span className="text-[10px] font-mono uppercase text-rose-400 block mb-1 flex items-center gap-1">
               <Flame className="w-3 h-3" />
               High Severity
@@ -89,7 +89,7 @@ export default function Alerts() {
             </span>
           </div>
 
-          <div className="p-4 rounded-2xl bg-amber-950/20 border border-amber-500/30 backdrop-blur-xl">
+          <div className="p-4 rounded-2xl gloss-card border-amber-500/35 bg-amber-950/25">
             <span className="text-[10px] font-mono uppercase text-amber-400 block mb-1 flex items-center gap-1">
               <ShieldAlert className="w-3 h-3" />
               Pending Review
@@ -99,7 +99,7 @@ export default function Alerts() {
             </span>
           </div>
 
-          <div className="p-4 rounded-2xl bg-emerald-950/20 border border-emerald-500/30 backdrop-blur-xl">
+          <div className="p-4 rounded-2xl gloss-card border-emerald-500/35 bg-emerald-950/25">
             <span className="text-[10px] font-mono uppercase text-emerald-400 block mb-1 flex items-center gap-1">
               <CheckCircle className="w-3 h-3" />
               Acknowledged
@@ -111,7 +111,7 @@ export default function Alerts() {
         </div>
 
         {/* Filters and List */}
-        <div className="p-6 rounded-3xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl space-y-5">
+        <div className="p-6 rounded-3xl gloss-panel space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.04]">
             <div className="flex items-center gap-2">
               <Filter className="w-4 h-4 text-cyan-400" />

@@ -6,7 +6,11 @@ echo    Deep Learning Surveillance and Optical Security Platform
 echo ======================================================================
 echo.
 echo [1/2] Launching Flask Machine Learning API Server (Port 5000)...
-start "AnomalyGuard Backend" cmd /c "cd /d "%~dp0backend" && py app.py"
+if exist "%~dp0venv\Scripts\python.exe" (
+    start "AnomalyGuard Backend" cmd /c "cd /d "%~dp0backend" && "%~dp0venv\Scripts\python.exe" app.py"
+) else (
+    start "AnomalyGuard Backend" cmd /c "cd /d "%~dp0backend" && py app.py"
+)
 
 echo [2/2] Launching React Vite Command Center (Port 5173)...
 start "AnomalyGuard Frontend" cmd /c "cd /d "%~dp0frontend" && npm run dev"

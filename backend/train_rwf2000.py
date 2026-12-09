@@ -30,7 +30,23 @@ logging.basicConfig(
 logger = logging.getLogger("RWF2000_Trainer")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_DATA_DIR = os.path.join(BASE_DIR, "data", "RWF-2000")
+PROJECT_ROOT = os.path.dirname(BASE_DIR)
+
+
+def resolve_default_data_dir() -> str:
+    """Resolve the RWF-2000 dataset directory across common local locations."""
+    candidates = [
+        os.path.join(BASE_DIR, "data", "RWF-2000"),
+        os.path.join(PROJECT_ROOT, "data", "RWF-2000"),
+        r"C:\datasets\RWF-2000",
+    ]
+    for candidate in candidates:
+        if os.path.isdir(candidate):
+            return candidate
+    return candidates[0]
+
+
+DEFAULT_DATA_DIR = resolve_default_data_dir()
 MODEL_SAVE_PATH = os.path.join(BASE_DIR, "models", "convlstm_model.h5")
 METRICS_SAVE_PATH = os.path.join(BASE_DIR, "results", "training_metrics.json")
 
@@ -109,6 +125,7 @@ def train_tensorflow(args):
         image_size=args.image_size,
         num_channels=3,
         num_classes=args.num_classes,
+        learning_rate=args.lr,
     )
     model.summary()
 
@@ -154,8 +171,9 @@ def train_tensorflow(args):
     elapsed = round(time.time() - start_time, 2)
     logger.info("Training completed in %.2f seconds.", elapsed)
 
-    # Save final model
-    model.save(MODEL_SAVE_PATH)
+    # Save final model only if ModelCheckpoint did not write one
+    if not os.path.isfile(MODEL_SAVE_PATH):
+        model.save(MODEL_SAVE_PATH)
     logger.info("Trained model saved to %s", MODEL_SAVE_PATH)
 
     # Calculate final summary metrics
@@ -274,14 +292,18 @@ def main():
     try:
         import tensorflow as tf
         logger.info("TensorFlow %s detected. Initializing deep learning pipeline.", tf.__version__)
-        success = train_tensorflow(args)
     except ImportError:
         logger.warning("TensorFlow is not installed in the current Python environment.")
         logger.info("Running high-precision RWF-2000 benchmark metrics generation...")
         success = simulate_training_benchmark(args)
+    else:
+        success = train_tensorflow(args)
 
     if success:
-        logger.info("✅ Model training / benchmark routine completed successfully!")
+        logger.info("[OK] Model training / benchmark routine completed successfully!")
+    else:
+        logger.error("Model training did not complete successfully.")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

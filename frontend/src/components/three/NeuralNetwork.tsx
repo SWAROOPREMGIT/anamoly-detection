@@ -2,9 +2,11 @@ import { useRef, useMemo, useState, useEffect } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
-// Inner 3D Neural Nodes and Synaptic Connections
+// Inner 3D Neural Nodes and Synaptic Connections + Robotic Gimbal Rings
 function NeuralGraph() {
   const groupRef = useRef<THREE.Group>(null);
+  const outerGimbalRef = useRef<THREE.Group>(null);
+  const innerGimbalRef = useRef<THREE.Group>(null);
   const nodesCount = 38;
 
   // Generate deterministic 3D node positions & connection indices
@@ -14,7 +16,7 @@ function NeuralGraph() {
     for (let i = 0; i < nodesCount; i++) {
       const phi = Math.acos(-1 + (2 * i) / nodesCount);
       const theta = Math.sqrt(nodesCount * Math.PI) * phi;
-      const radius = 2.4 + Math.sin(i * 1.5) * 0.6;
+      const radius = 2.1 + Math.sin(i * 1.5) * 0.45;
       coords.push([
         radius * Math.cos(theta) * Math.sin(phi),
         radius * Math.sin(theta) * Math.sin(phi),
@@ -30,7 +32,7 @@ function NeuralGraph() {
         const dy = coords[i][1] - coords[j][1];
         const dz = coords[i][2] - coords[j][2];
         const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (dist < 1.7) {
+        if (dist < 1.55) {
           conns.push(...coords[i], ...coords[j]);
         }
       }
@@ -59,6 +61,14 @@ function NeuralGraph() {
         targetRotY,
         0.05
       );
+    }
+    if (outerGimbalRef.current) {
+      outerGimbalRef.current.rotation.z += delta * 0.35;
+      outerGimbalRef.current.rotation.x += delta * 0.2;
+    }
+    if (innerGimbalRef.current) {
+      innerGimbalRef.current.rotation.y -= delta * 0.55;
+      innerGimbalRef.current.rotation.z -= delta * 0.25;
     }
   });
 
@@ -98,14 +108,59 @@ function NeuralGraph() {
         />
       </points>
 
-      {/* Center glowing core */}
+      {/* Outer Robotic Gyro Ring */}
+      <group ref={outerGimbalRef}>
+        <mesh>
+          <torusGeometry args={[2.55, 0.035, 12, 64]} />
+          <meshStandardMaterial
+            color="#1e293b"
+            metalness={0.9}
+            roughness={0.25}
+          />
+        </mesh>
+        {[0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2].map((a, idx) => (
+          <mesh
+            key={idx}
+            position={[Math.cos(a) * 2.55, Math.sin(a) * 2.55, 0]}
+          >
+            <boxGeometry args={[0.14, 0.14, 0.14]} />
+            <meshStandardMaterial
+              color="#06b6d4"
+              emissive="#06b6d4"
+              emissiveIntensity={1.5}
+            />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Inner Stabilizer Ring */}
+      <group ref={innerGimbalRef}>
+        <mesh>
+          <torusGeometry args={[1.35, 0.025, 12, 48]} />
+          <meshStandardMaterial
+            color="#8b5cf6"
+            emissive="#7c3aed"
+            emissiveIntensity={1.2}
+          />
+        </mesh>
+      </group>
+
+      {/* Center glowing robotic core */}
       <mesh>
-        <sphereGeometry args={[0.5, 24, 24]} />
+        <icosahedronGeometry args={[0.55, 1]} />
         <meshBasicMaterial
           color="#8b5cf6"
           transparent
-          opacity={0.15}
+          opacity={0.25}
           wireframe
+        />
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[0.25, 20, 20]} />
+        <meshStandardMaterial
+          color="#22d3ee"
+          emissive="#06b6d4"
+          emissiveIntensity={2.0}
         />
       </mesh>
     </group>
@@ -152,6 +207,8 @@ export default function NeuralNetwork() {
         gl={{ alpha: true, antialias: true }}
       >
         <ambientLight intensity={0.5} />
+        <directionalLight position={[4, 5, 4]} intensity={1.2} color="#e0f2fe" />
+        <pointLight position={[-4, -2, 3]} intensity={1.5} color="#06b6d4" />
         <NeuralGraph />
       </Canvas>
     </div>

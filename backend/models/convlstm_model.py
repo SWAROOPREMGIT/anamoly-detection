@@ -16,6 +16,7 @@ def build_convlstm_model(
     image_size: int = 64,
     num_channels: int = 3,
     num_classes: int = 4,
+    learning_rate: float = 1e-4,
 ) -> "tensorflow.keras.Model":
     """
     Build and compile a ConvLSTM2D-based model for video classification.
@@ -31,6 +32,7 @@ def build_convlstm_model(
         image_size: Height and width of each frame (square).
         num_channels: Number of color channels (3 for RGB).
         num_classes: Number of output classes.
+        learning_rate: Adam optimizer learning rate.
 
     Returns:
         A compiled Keras Model ready for training or inference.
@@ -46,6 +48,7 @@ def build_convlstm_model(
     )
 
     model = models.Sequential(name="ConvLSTM_AnomalyDetector")
+    model.add(layers.Input(shape=input_shape, name="video_input"))
 
     # --- Block 1: ConvLSTM2D + BatchNorm + MaxPool ---
     model.add(
@@ -56,7 +59,6 @@ def build_convlstm_model(
             return_sequences=True,
             activation="tanh",
             recurrent_activation="sigmoid",
-            input_shape=input_shape,
             name="convlstm2d_1",
         )
     )
@@ -111,7 +113,7 @@ def build_convlstm_model(
     model.add(layers.Dense(num_classes, activation="softmax", name="output"))
 
     model.compile(
-        optimizer=tf.keras.optimizers.Adam(learning_rate=1e-4),
+        optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate),
         loss="categorical_crossentropy",
         metrics=["accuracy"],
     )

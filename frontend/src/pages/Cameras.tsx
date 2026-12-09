@@ -150,7 +150,7 @@ export default function Cameras() {
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.95 }}
-                    className="p-5 rounded-2xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl flex flex-col justify-between hover:border-white/10 transition-all shadow-lg"
+                    className="p-5 rounded-2xl gloss-card flex flex-col justify-between hover:border-white/25 transition-all"
                   >
                     <div>
                       <div className="flex items-center justify-between mb-3">

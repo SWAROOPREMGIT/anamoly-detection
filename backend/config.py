@@ -35,6 +35,8 @@ class Config:
 
     # Detection settings
     CONFIDENCE_THRESHOLD: float = 0.5
+    CONSECUTIVE_CLIPS_FOR_ALERT: int = 3
+    ALERT_COOLDOWN_SECONDS: float = 60.0
     ANOMALY_CLASSES: list = ["Fight", "Fall", "Intrusion"]
     SEVERITY_MAP: dict = {
         "Fight": "high",

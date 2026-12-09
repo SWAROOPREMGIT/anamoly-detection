@@ -1,0 +1,2 @@
+timestamp,event_type,confidence,camera_id,model_name,clip_path,alert_status
+2026-12-09T07:07:59.717634+00:00,Fight,0.8874,CAM-DEMO-01,DummyClassifier (TEST ONLY),C:\Users\aksha\OneDrive\Desktop\anamoly-detection\results\events\event_20261209_070759.avi,email=disabled;sms=disabled;sound=False

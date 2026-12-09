@@ -53,10 +53,10 @@ export default function Dashboard() {
     <PageTransition>
       <div className="space-y-8">
         {/* Futuristic AI Command Center Hero Banner with 3D Neural Network */}
-        <div className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-zinc-950/90 via-[#0d0d16]/90 to-zinc-950/90 backdrop-blur-2xl p-6 md:p-10 overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)]">
+        <div className="gloss-panel rounded-3xl p-6 md:p-10">
           {/* Subtle ambient backlights */}
-          <div className="absolute top-0 right-1/4 w-96 h-96 bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none" />
-          <div className="absolute bottom-0 right-10 w-80 h-80 bg-purple-500/10 rounded-full blur-[120px] pointer-events-none" />
+          <div className="absolute top-0 right-1/4 w-96 h-96 bg-cyan-500/15 rounded-full blur-[120px] pointer-events-none" />
+          <div className="absolute bottom-0 right-10 w-80 h-80 bg-purple-500/15 rounded-full blur-[120px] pointer-events-none" />
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             {/* Left Column: Mission Brief & Actions */}
@@ -84,7 +84,7 @@ export default function Dashboard() {
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <Link
                   to="/detection"
-                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-blue-500 text-white font-mono text-xs font-bold uppercase tracking-wider shadow-[0_0_25px_rgba(6,182,212,0.35)] transition-all hover:scale-105 active:scale-95 flex items-center gap-2"
+                  className="gloss-btn px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-blue-500 text-white font-mono text-xs font-bold uppercase tracking-wider transition-all hover:scale-105 active:scale-95 flex items-center gap-2"
                 >
                   <Scan className="w-4 h-4" />
                   <span>Analyze Surveillance Video</span>
@@ -92,7 +92,7 @@ export default function Dashboard() {
 
                 <Link
                   to="/monitoring"
-                  className="px-6 py-3 rounded-xl bg-zinc-900/80 hover:bg-zinc-800 text-zinc-200 border border-white/10 font-mono text-xs font-medium uppercase tracking-wider transition-all hover:border-white/20 flex items-center gap-2"
+                  className="glass-hover px-6 py-3 rounded-xl text-zinc-100 font-mono text-xs font-medium uppercase tracking-wider flex items-center gap-2"
                 >
                   <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
                   <span>Launch Live Feeds</span>
@@ -150,7 +150,7 @@ export default function Dashboard() {
         {/* Deep Analytical Matrix & Live Activity */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Classification Distribution Chart */}
-          <div className="lg:col-span-7 rounded-3xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl p-6 shadow-xl flex flex-col justify-between">
+          <div className="lg:col-span-7 gloss-panel rounded-3xl p-6 flex flex-col justify-between">
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h3 className="text-base font-bold text-white tracking-wide font-mono">
@@ -173,7 +173,7 @@ export default function Dashboard() {
           </div>
 
           {/* Recent Detections Activity Feed */}
-          <div className="lg:col-span-5 rounded-3xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl p-6 shadow-xl flex flex-col">
+          <div className="lg:col-span-5 gloss-panel rounded-3xl p-6 flex flex-col">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/[0.04]">
               <div>
                 <h3 className="text-base font-bold text-white tracking-wide font-mono">

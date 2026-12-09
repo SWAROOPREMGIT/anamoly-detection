@@ -22,18 +22,17 @@ export default function GlassCard({ children, className = '', hover = false, glo
   return (
     <motion.div
       className={`
-        relative rounded-2xl
-        bg-[rgba(17,17,24,0.6)] backdrop-blur-xl
-        border border-white/[0.06]
+        gloss-card rounded-2xl transition-all duration-300
         ${glow ? glowMap[glow] : ''}
-        ${hover ? 'cursor-pointer transition-all duration-300 hover:bg-[rgba(17,17,24,0.8)] hover:border-white/[0.1] hover:shadow-lg' : ''}
+        ${hover ? 'cursor-pointer hover:border-white/25 hover:shadow-[0_20px_48px_-12px_rgba(6,182,212,0.22)]' : ''}
         ${className}
       `}
-      whileHover={hover ? { y: -2, scale: 1.005 } : undefined}
-      whileTap={hover ? { scale: 0.995 } : undefined}
+      whileHover={hover ? { y: -3, scale: 1.008 } : undefined}
+      whileTap={hover ? { scale: 0.992 } : undefined}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
       onClick={onClick}
     >
-      {children}
+      <div className="relative z-10">{children}</div>
     </motion.div>
   );
 }

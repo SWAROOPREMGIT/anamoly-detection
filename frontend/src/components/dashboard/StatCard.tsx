@@ -77,8 +77,8 @@ export default function StatCard({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay, ease: [0.22, 1, 0.36, 1] }}
-      whileHover={{ y: -3, transition: { duration: 0.2 } }}
-      className={`group relative p-5 rounded-2xl bg-zinc-950/60 backdrop-blur-xl border border-white/[0.06] ${scheme.border} ${scheme.glow} transition-all duration-300 overflow-hidden shadow-lg`}
+      whileHover={{ y: -4, scale: 1.012, transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] } }}
+      className={`group gloss-card p-5 rounded-2xl ${scheme.border} ${scheme.glow} transition-all duration-300`}
     >
       {/* Top subtle gradient highlight */}
       <div

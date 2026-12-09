@@ -141,7 +141,7 @@ export default function Analytics() {
 
         {/* Model Spec & Architecture Overview Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-5 rounded-2xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl">
+          <div className="p-5 rounded-2xl gloss-card">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[10px] font-mono uppercase text-zinc-400">
                 Model Architecture
@@ -156,7 +156,7 @@ export default function Analytics() {
             </span>
           </div>
 
-          <div className="p-5 rounded-2xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl">
+          <div className="p-5 rounded-2xl gloss-card">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[10px] font-mono uppercase text-zinc-400">
                 Input Dimensions
@@ -171,7 +171,7 @@ export default function Analytics() {
             </span>
           </div>
 
-          <div className="p-5 rounded-2xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl">
+          <div className="p-5 rounded-2xl gloss-card">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[10px] font-mono uppercase text-zinc-400">
                 Inference Latency
@@ -186,7 +186,7 @@ export default function Analytics() {
             </span>
           </div>
 
-          <div className="p-5 rounded-2xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl">
+          <div className="p-5 rounded-2xl gloss-card">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[10px] font-mono uppercase text-zinc-400">
                 Mean Confidence
@@ -207,7 +207,7 @@ export default function Analytics() {
         {/* Charts Row */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Timeline Trend AreaChart */}
-          <div className="p-6 rounded-3xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl shadow-xl">
+          <div className="p-6 rounded-3xl gloss-panel">
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h3 className="text-sm font-bold text-white font-mono tracking-wide">
@@ -276,7 +276,7 @@ export default function Analytics() {
           </div>
 
           {/* Confidence Distribution BarChart */}
-          <div className="p-6 rounded-3xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl shadow-xl">
+          <div className="p-6 rounded-3xl gloss-panel">
             <div className="mb-6">
               <h3 className="text-sm font-bold text-white font-mono tracking-wide">
                 CONFIDENCE SCORE DISTRIBUTION
@@ -309,7 +309,7 @@ export default function Analytics() {
         </div>
 
         {/* RWF-2000 Dataset Training & Benchmark Telemetry */}
-        <div className="p-6 rounded-3xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl shadow-xl space-y-6">
+        <div className="p-6 rounded-3xl gloss-panel space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/[0.04]">
             <div>
               <div className="flex items-center gap-2 mb-1">
@@ -422,7 +422,7 @@ export default function Analytics() {
         </div>
 
         {/* Model Layer Specification Table */}
-        <div className="p-6 rounded-3xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl shadow-xl">
+        <div className="p-6 rounded-3xl gloss-panel">
           <div className="flex items-center gap-2 mb-4">
             <Gauge className="w-5 h-5 text-cyan-400" />
             <h3 className="text-base font-bold text-white font-mono tracking-wide">

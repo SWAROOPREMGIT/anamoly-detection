@@ -44,6 +44,9 @@ class LiveMonitor:
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._results_buffer: list = []
+        self._consecutive_label: Optional[str] = None
+        self._consecutive_count: int = 0
+        self._last_alert_ts: Dict[str, float] = {}
 
     def start(self, source: Any) -> bool:
         if self.active:
@@ -53,6 +56,9 @@ class LiveMonitor:
         self.frame_count = 0
         self.latest_result = None
         self._results_buffer = []
+        self._consecutive_label = None
+        self._consecutive_count = 0
+        self._last_alert_ts = {}
         self.started_at = datetime.now(timezone.utc).isoformat()
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.active = True
@@ -136,17 +142,39 @@ class LiveMonitor:
                         }
                         self.push_result(result)
 
-                        # Auto-alert on anomalies
+                        # Auto-alert only after N consecutive clips above threshold + 60s cooldown
+                        pred_cls = str(pred["class"])
+                        pred_conf = float(pred["confidence"])
                         if (
-                            pred["class"] in Config.ANOMALY_CLASSES
-                            and pred["confidence"] > Config.CONFIDENCE_THRESHOLD
+                            pred_cls in Config.ANOMALY_CLASSES
+                            and pred_conf > Config.CONFIDENCE_THRESHOLD
                         ):
-                            generate_alert(
-                                detection_id=f"live-{self.frame_count}",
-                                detection_class=pred["class"],
-                                confidence=pred["confidence"],
-                                filename=f"live_source_{self.source}",
+                            if self._consecutive_label == pred_cls:
+                                self._consecutive_count += 1
+                            else:
+                                self._consecutive_label = pred_cls
+                                self._consecutive_count = 1
+
+                            now_mono = time.monotonic()
+                            last_sent = self._last_alert_ts.get(pred_cls)
+                            cooldown_ok = (
+                                last_sent is None
+                                or (now_mono - last_sent) >= Config.ALERT_COOLDOWN_SECONDS
                             )
+                            if (
+                                self._consecutive_count >= Config.CONSECUTIVE_CLIPS_FOR_ALERT
+                                and cooldown_ok
+                            ):
+                                self._last_alert_ts[pred_cls] = now_mono
+                                generate_alert(
+                                    detection_id=f"live-{self.frame_count}",
+                                    detection_class=pred_cls,
+                                    confidence=pred_conf,
+                                    filename=f"live_source_{self.source}",
+                                )
+                        else:
+                            self._consecutive_label = pred_cls
+                            self._consecutive_count = 0
 
                 # Throttle to ~15 fps
                 time.sleep(0.033)
