@@ -2,8 +2,12 @@ from pathlib import Path
 import numpy as np
 import torch
 from torch.utils.data import Dataset, DataLoader
-from preprocess import read_video, preprocess_clip
-from augment import augment_clip
+if __package__:
+    from .preprocess import read_video, preprocess_clip
+    from .augment import augment_clip
+else:
+    from preprocess import read_video, preprocess_clip
+    from augment import augment_clip
 
 ROOT = r"C:\datasets\RWF-2000"
 CLASSES = ["NonFight", "Fight"]

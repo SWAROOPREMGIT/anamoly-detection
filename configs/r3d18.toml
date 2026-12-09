@@ -1,0 +1,21 @@
+# The authorized RWF-2000 root can also be supplied with --dataset-root.
+dataset_root = "data/RWF-2000"
+batch_size = 4
+epochs = 20
+learning_rate = 0.0001
+weight_decay = 0.0001
+optimizer = "adamw"
+scheduler = "plateau"
+pretrained = true
+dropout = 0.3
+hidden_features = 0
+warmup_epochs = 2
+finetune = "layer4"
+patience = 5
+seed = 42
+workers = 0
+device = "auto"
+accumulate = 1
+grad_clip = 1.0
+amp = "auto"
+cpu_threads = 4
