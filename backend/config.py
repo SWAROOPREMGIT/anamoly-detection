@@ -34,6 +34,10 @@ class Config:
     NUM_CLASSES: int = 4
 
     # Detection settings
+    # Intrusion detection settings
+    # Normalized coordinates: (x_min, y_min, x_max, y_max)
+    INTRUSION_ZONE: tuple = (0.35, 0.25, 0.65, 0.95)
+    INTRUSION_POSE_CONFIDENCE: float = 0.5
     CONFIDENCE_THRESHOLD: float = 0.5
     ANOMALY_CLASSES: list = ["Fight", "Fall", "Intrusion"]
     SEVERITY_MAP: dict = {
