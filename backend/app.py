@@ -10,13 +10,22 @@ from datetime import datetime, timezone
 from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
 
-from config import Config
-from models.model_utils import is_model_loaded, load_model
-from routes.alerts import alerts_bp
-from routes.analytics import analytics_bp
-from routes.camera import camera_bp
-from routes.detection import detection_bp
-from routes.live import _monitor, live_bp
+if __package__ == "backend":
+    from .config import Config
+    from .models.model_utils import is_model_loaded, load_model
+    from .routes.alerts import alerts_bp
+    from .routes.analytics import analytics_bp
+    from .routes.camera import camera_bp
+    from .routes.detection import detection_bp
+    from .routes.live import _monitor, live_bp
+else:
+    from config import Config
+    from models.model_utils import is_model_loaded, load_model
+    from routes.alerts import alerts_bp
+    from routes.analytics import analytics_bp
+    from routes.camera import camera_bp
+    from routes.detection import detection_bp
+    from routes.live import _monitor, live_bp
 
 # Configure logging
 logging.basicConfig(
@@ -89,6 +98,9 @@ def create_app() -> Flask:
         return jsonify({
             "status": "online",
             "model_loaded": is_model_loaded(),
+            "model_mode": Config.MODEL_MODE,
+            "dummy_mode": Config.MODEL_MODE == "dummy",
+            "live_ready": is_model_loaded() or Config.MODEL_MODE == "dummy",
             "monitoring_active": _monitor.active,
             "classes_supported": Config.CLASS_LABELS,
             "timestamp": datetime.now(timezone.utc).isoformat(),

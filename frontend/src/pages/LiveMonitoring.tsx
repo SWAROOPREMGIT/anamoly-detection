@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Activity, Camera, Play, Square, VideoOff } from 'lucide-react';
+import { Activity, BellOff, Camera, Play, ShieldAlert, Square, VideoOff } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { apiOrigin } from '../api/client';
 import type { FeedEvent } from '../api/contracts';
 import { usePreferences } from '../providers/Preferences';
 import { errorMessage, useAction, useQuery } from '../hooks/useQuery';
@@ -44,45 +45,67 @@ export default function LiveMonitoring() {
   const [events, setEvents] = useState<FeedEvent[]>([]);
   const [connectionAttempt, retryConnection] = useState(0);
   const [connection, setConnection] = useState<'waiting' | 'connected' | 'unavailable' | 'ended'>('waiting');
+  const [streamUnavailable, setStreamUnavailable] = useState(false);
   const active = monitor.data?.active === true;
   const serving = status.data?.modelLoaded === true;
-  const live = active && serving && !demo && !!health.data;
+  const dummyMode = status.data?.dummyMode === true || monitor.data?.isDummy === true;
+  const liveReady = serving || status.data?.liveReady === true;
+  const live = active && liveReady && !demo && !!health.data;
   const selected = source === 'local-0' ? '0' : source === 'local-1' ? '1'
     : sources.data?.find(item => item.id === source)?.url;
 
   useEffect(() => {
     setEvents([]);
     setConnection('waiting');
+    setStreamUnavailable(false);
     if (!live) return;
     return api.subscribe({
       open: () => setConnection('connected'),
       event: item => {
-        if (item.modelLoaded === true) setEvents(previous => [item, ...previous].slice(0, 20));
+        if (item.modelLoaded === true || item.isDummy === true) {
+          setEvents(previous => [item, ...previous].slice(0, 20));
+        }
       },
       ended: () => { setConnection('ended'); monitor.reload(false); },
       unavailable: () => { setConnection('unavailable'); monitor.reload(false); },
     });
   }, [api, live, monitor.data?.startedAt, monitor.reload, connectionAttempt]);
 
-  const latest = live ? events[0] ?? (monitor.data?.latest?.modelLoaded ? monitor.data.latest : null) : null;
+  const latest = live ? events[0] ?? ((monitor.data?.latest?.modelLoaded || monitor.data?.latest?.isDummy) ? monitor.data.latest : null) : null;
+  const cameraStatus = latest?.cameraStatus ?? monitor.data?.cameraStatus ?? (active ? 'connected' : 'disconnected');
+  const detectionStatus = latest?.detectionStatus ?? monitor.data?.detectionStatus ?? (active ? 'monitoring' : 'idle');
+  const alertStatus = latest?.alertStatus ?? monitor.data?.alertStatus ?? 'idle';
+  const confirmedAnomaly = latest?.confirmedAnomaly ?? monitor.data?.confirmedAnomaly ?? false;
+  const alarmActive = monitor.data?.alarmActive === true;
   const openSession = (start: boolean) => void action.run(async signal => {
     if (start && selected) await api.start(selected, signal);
     else if (!start) await api.stop(signal);
     if (!signal.aborted) { monitor.reload(); status.reload(); }
   });
+  const silenceAlarm = () => void action.run(async signal => {
+    await api.stopAlarm?.(signal);
+    if (!signal.aborted) monitor.reload(false);
+  });
 
   return <div className="stack">
-    <PageHeader title="Monitoring" description="Check the existing demo session and review available inference events."
+    <PageHeader title="Monitoring" description="Real-time camera capture, sliding-window inference, and confirmed anomaly alerting."
       action={<Link to="/cameras" className="button button-secondary"><Camera size={17} aria-hidden />Manage sources</Link>} />
     {demo ? <Message>Demo mode is using example data. Start and stop controls are available with a live backend.</Message>
       : monitor.error && <Message tone="neutral" action={<Button onClick={() => monitor.reload()}>Retry</Button>}>{monitor.error}</Message>}
+    {live && confirmedAnomaly && <Message tone="danger" action={alarmActive ? <Button variant="danger" onClick={silenceAlarm} disabled={action.busy}>
+      <BellOff size={16} aria-hidden />Silence alarm</Button> : undefined}>
+      <strong><ShieldAlert size={16} aria-hidden /> Confirmed Anomaly Alert:</strong> {latest?.label ?? 'Anomaly'} detected at {formatScore(latest?.score)} confidence.
+    </Message>}
     <div className="overview-panels monitor-panels">
       <Panel title="Demo session" action={<Status tone={active && health.data ? 'success' : 'neutral'}>
         {demo ? 'Demo mode' : !health.data || monitor.error ? 'Unavailable' : active ? 'Active' : monitor.loading ? 'Checking' : 'Idle'}</Status>}>
         <div className="panel-content compact-stack">
           <Details items={[
             { label: 'Backend API', value: health.data ? 'Connected' : 'Unavailable' },
-            { label: 'Model checkpoint', value: demo ? 'Example' : serving ? 'Loaded' : status.data?.modelLoaded === false ? 'Unloaded' : 'Unknown' },
+            { label: 'Model checkpoint', value: demo ? 'Example' : serving ? 'Loaded' : dummyMode ? 'Dummy test mode' : status.data?.modelLoaded === false ? 'Unloaded' : 'Unknown' },
+            { label: 'Camera connection', value: active ? cameraStatus : 'disconnected', mono: true },
+            { label: 'Detection status', value: active ? detectionStatus : 'idle', mono: true },
+            { label: 'Alert status', value: active ? alertStatus : 'idle', mono: true },
             { label: 'Frames received', value: active && health.data ? formatNumber(monitor.data?.frames) : '—', mono: true },
             { label: 'Session started', value: formatTime(active && health.data ? monitor.data?.startedAt : null), mono: true },
           ]} />
@@ -101,7 +124,7 @@ export default function LiveMonitoring() {
             {selected && <label className="checkbox"><input type="checkbox" checked={confirmed}
               onChange={event => setConfirmed(event.target.checked)} />This source is approved for the demo.</label>}
             <div className="inline">
-              <Button variant="primary" onClick={() => openSession(true)} disabled={!selected || !confirmed || !serving
+              <Button variant="primary" onClick={() => openSession(true)} disabled={!selected || !confirmed || !liveReady
                 || !health.data || !monitor.data || action.busy || monitor.loading}><Play size={16} aria-hidden />Start demo session</Button>
             </div>
           </div>}
@@ -110,15 +133,28 @@ export default function LiveMonitoring() {
       <Panel title="Latest prediction" description="Reported by the serving model.">
         <div className="panel-content">
           {latest ? <div className="compact-stack">
-            <div className="inline-between"><Status tone={classTone(latest.label)}>{latest.label}</Status>
+            <div className="inline-between"><Status tone={confirmedAnomaly ? 'danger' : classTone(latest.label)}>{latest.label}</Status>
               <strong className="mono">{formatScore(latest.score)}</strong></div>
-            <Details items={[{ label: 'Frame', value: formatNumber(latest.frame), mono: true },
-              { label: 'Reported at', value: formatTime(latest.timestamp), mono: true }]} />
+            <Details items={[
+              { label: 'Frame', value: formatNumber(latest.frame), mono: true },
+              { label: 'Detection status', value: detectionStatus, mono: true },
+              { label: 'Alert status', value: alertStatus, mono: true },
+              { label: 'Consecutive clips', value: latest.consecutiveCount != null && latest.consecutiveRequired != null
+                ? `${latest.consecutiveCount}/${latest.consecutiveRequired}` : '—', mono: true },
+              { label: 'Reported at', value: formatTime(latest.timestamp), mono: true },
+            ]} />
           </div> : <Empty icon={<VideoOff size={22} />} title={!health.data ? 'Feed unavailable' : 'No model prediction'}
-            description="A loaded model and a running demo session are required." />}
+            description="An active monitoring session is required to stream live predictions." />}
         </div>
       </Panel>
     </div>
+    {live && <Panel title="Live camera feed" action={<Status tone={cameraStatus === 'connected' ? 'success' : cameraStatus === 'reconnecting' ? 'warning' : 'neutral'}>{cameraStatus}</Status>}>
+      <div className="panel-content compact-stack">
+        {!streamUnavailable ? <img className="live-preview" src={apiOrigin + '/api/live/video_feed'}
+          alt="Live camera feed with detection overlay" onError={() => setStreamUnavailable(true)} />
+          : <Message tone="neutral">Live video stream is awaiting frames from the backend camera.</Message>}
+      </div>
+    </Panel>}
     {live && /^\d+$/.test(monitor.data?.source ?? '') && <Panel title="Local preview">
       <div className="panel-content"><Preview /></div>
     </Panel>}

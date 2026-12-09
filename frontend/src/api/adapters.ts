@@ -69,8 +69,14 @@ export function adaptStatus(value: unknown): SystemStatus {
   const entry = required(value, 'System status');
   if (entry.status !== 'online' && flag(entry.model_loaded) === null)
     throw new ResponseError('The system status response was incomplete.');
-  return { modelLoaded: flag(entry.model_loaded), monitoringActive: flag(entry.monitoring_active),
-    classes: words(entry.classes_supported) };
+  return {
+    modelLoaded: flag(entry.model_loaded),
+    monitoringActive: flag(entry.monitoring_active),
+    classes: words(entry.classes_supported),
+    modelMode: text(entry.model_mode),
+    dummyMode: flag(entry.dummy_mode),
+    liveReady: flag(entry.live_ready),
+  };
 }
 
 export function adaptModel(value: unknown): ModelInfo {
@@ -165,13 +171,38 @@ export function readFeed(value: unknown): FeedEvent | null {
   const entry = object(value);
   const label = text(entry?.class);
   if (!entry || !label) return null;
-  return { label, score: probability(entry.confidence), frame: count(entry.frame),
-    timestamp: timestamp(entry.timestamp), modelLoaded: flag(entry.model_loaded) };
+  return {
+    label,
+    score: probability(entry.confidence),
+    frame: count(entry.frame),
+    timestamp: timestamp(entry.timestamp),
+    modelLoaded: flag(entry.model_loaded),
+    isDummy: flag(entry.is_dummy),
+    modelMode: text(entry.model_mode),
+    detectionStatus: text(entry.detection_status),
+    confirmedAnomaly: flag(entry.confirmed_anomaly),
+    consecutiveCount: count(entry.consecutive_count),
+    consecutiveRequired: count(entry.consecutive_required),
+    alertStatus: text(entry.alert_status),
+    cameraStatus: text(entry.camera_status),
+  };
 }
 
 export function adaptMonitor(value: unknown): MonitorStatus {
   const entry = required(value, 'Monitoring status');
   if (typeof entry.active !== 'boolean') throw new ResponseError('The monitoring service did not report session state.');
-  return { active: entry.active, source: text(entry.source), frames: count(entry.frame_count),
-    startedAt: timestamp(entry.started_at), latest: readFeed(entry.latest_result) };
+  return {
+    active: entry.active,
+    source: text(entry.source),
+    frames: count(entry.frame_count),
+    startedAt: timestamp(entry.started_at),
+    latest: readFeed(entry.latest_result),
+    cameraStatus: text(entry.camera_status),
+    detectionStatus: text(entry.detection_status),
+    alertStatus: text(entry.alert_status),
+    confirmedAnomaly: flag(entry.confirmed_anomaly),
+    modelMode: text(entry.model_mode),
+    isDummy: flag(entry.is_dummy),
+    alarmActive: flag(entry.alarm_active),
+  };
 }

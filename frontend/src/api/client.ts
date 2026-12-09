@@ -95,10 +95,13 @@ export const realApi: WorkspaceApi = {
   monitoring: signal => read('/api/live/status', signal, adaptMonitor),
   start: async (source, signal) => {
     const status = await realApi.status(signal);
-    if (status.modelLoaded !== true) throw new Error('Load a backend checkpoint before starting the demo session.');
+    if (status.modelLoaded !== true && status.liveReady !== true) {
+      throw new Error('Load a backend checkpoint or enable dummy mode before starting live monitoring.');
+    }
     return request(() => transport.post('/api/live/start', { source }, { signal }), noBody);
   },
   stop: signal => request(() => transport.post('/api/live/stop', undefined, { signal }), noBody),
+  stopAlarm: signal => request(() => transport.post('/api/live/alarm/stop', undefined, { signal }), noBody),
   subscribe(handlers) {
     const stream = new EventSource(apiOrigin + '/api/live/feed');
     stream.onopen = handlers.open;
