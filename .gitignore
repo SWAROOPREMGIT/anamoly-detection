@@ -9,3 +9,11 @@ backend/uploads/*.mp4
 
 # Generated detection results
 backend/results/*.json
+
+# Fall detection validation data and temporary diagnostics
+backend/samples/fall_validation/
+backend/diagnose_fall.py
+backend/inspect_all_falls.py
+backend/inspect_fall_frames.py
+backend/validate_fall.py
+backend/fall_validation_results.csv

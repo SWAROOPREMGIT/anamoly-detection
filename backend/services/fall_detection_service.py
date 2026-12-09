@@ -2,13 +2,14 @@
 """
 Experimental fall detection using MediaPipe PoseLandmarker.
 
-Uses temporal body-landmark changes to identify possible falls.
+Uses temporal body-landmark changes and posture persistence.
 This is a rule-based prototype, not a validated safety system.
 """
 
 import logging
 import os
 import math
+from collections import deque
 
 import cv2
 import mediapipe as mp
@@ -24,15 +25,16 @@ MODEL_PATH = os.path.join(
     "pose_landmarker_lite.task",
 )
 
-# MediaPipe landmark indices
 LEFT_SHOULDER = 11
 RIGHT_SHOULDER = 12
 LEFT_HIP = 23
 RIGHT_HIP = 24
 
+# Experimental parameters. These require broader validation.
 TORSO_ANGLE_THRESHOLD = 55.0
-HIP_DROP_THRESHOLD = 0.12
+HIP_MOVEMENT_THRESHOLD = 0.08
 PERSISTENCE_FRAMES = 3
+MOVEMENT_WINDOW_SECONDS = 1.5
 
 
 def _midpoint(a, b):
@@ -73,8 +75,9 @@ def _analyse_landmarks(landmarks):
     dx = hip_x - shoulder_x
     dy = hip_y - shoulder_y
 
-    # Angle between torso and vertical direction.
-    angle = math.degrees(math.atan2(abs(dx), abs(dy) + 1e-6))
+    angle = math.degrees(
+        math.atan2(abs(dx), abs(dy) + 1e-6)
+    )
 
     return {
         "torso_angle": angle,
@@ -83,9 +86,7 @@ def _analyse_landmarks(landmarks):
 
 
 def analyze_fall_video(video_path):
-    """
-    Analyse a video and return an experimental fall assessment.
-    """
+    """Analyse a video and return an experimental fall assessment."""
 
     if not os.path.isfile(MODEL_PATH):
         raise FileNotFoundError(
@@ -106,7 +107,7 @@ def analyze_fall_video(video_path):
     if not fps or fps <= 0:
         fps = 30.0
 
-    sample_interval = max(1, round(fps / 5))
+    sample_interval = max(1, round(fps / 10))
 
     options = vision.PoseLandmarkerOptions(
         base_options=python.BaseOptions(
@@ -120,15 +121,17 @@ def analyze_fall_video(video_path):
     )
 
     frames_analyzed = 0
-    previous_hip_y = None
-    previous_time = None
-
-    candidate_frames = 0
     fall_detected = False
     events = []
 
+    recent_positions = deque()
+    candidate_frames = 0
+    candidate_start_time = None
+
     try:
-        with vision.PoseLandmarker.create_from_options(options) as landmarker:
+        with vision.PoseLandmarker.create_from_options(
+            options
+        ) as landmarker:
 
             frame_index = 0
 
@@ -142,7 +145,8 @@ def analyze_fall_video(video_path):
                     frame_index += 1
                     continue
 
-                timestamp_ms = int((frame_index / fps) * 1000)
+                current_time = frame_index / fps
+                timestamp_ms = int(current_time * 1000)
 
                 rgb_frame = cv2.cvtColor(
                     frame,
@@ -169,46 +173,63 @@ def analyze_fall_video(video_path):
                     if measurements is not None:
                         hip_y = measurements["hip_y"]
                         angle = measurements["torso_angle"]
-                        current_time = frame_index / fps
 
-                        sudden_drop = False
+                        recent_positions.append(
+                            (current_time, hip_y)
+                        )
 
-                        if (
-                            previous_hip_y is not None
-                            and previous_time is not None
-                            and current_time - previous_time <= 1.5
+                        while (
+                            recent_positions
+                            and current_time - recent_positions[0][0]
+                            > MOVEMENT_WINDOW_SECONDS
                         ):
-                            sudden_drop = (
-                                hip_y - previous_hip_y
-                                >= HIP_DROP_THRESHOLD
+                            recent_positions.popleft()
+
+                        hip_drop = 0.0
+
+                        if len(recent_positions) >= 2:
+                            hip_drop = (
+                                hip_y - recent_positions[0][1]
                             )
+
+                        sudden_movement = (
+                            hip_drop >= HIP_MOVEMENT_THRESHOLD
+                        )
 
                         horizontal_posture = (
                             angle >= TORSO_ANGLE_THRESHOLD
                         )
 
-                        if sudden_drop and horizontal_posture:
-                            candidate_frames = 1
-                        elif horizontal_posture and candidate_frames > 0:
+                        possible_fall = (
+                            sudden_movement or horizontal_posture
+                        )
+
+                        if possible_fall:
+                            if candidate_frames == 0:
+                                candidate_start_time = current_time
+
                             candidate_frames += 1
-                        elif not horizontal_posture:
+                        else:
                             candidate_frames = 0
+                            candidate_start_time = None
 
                         if (
                             candidate_frames >= PERSISTENCE_FRAMES
                             and not fall_detected
                         ):
                             fall_detected = True
+
                             events.append({
                                 "timestamp_seconds": round(
-                                    current_time, 2
+                                    candidate_start_time
+                                    if candidate_start_time is not None
+                                    else current_time,
+                                    2,
                                 ),
                                 "torso_angle": round(angle, 2),
                                 "hip_position": round(hip_y, 3),
+                                "hip_drop": round(hip_drop, 3),
                             })
-
-                        previous_hip_y = hip_y
-                        previous_time = current_time
 
                 frame_index += 1
 
@@ -220,6 +241,6 @@ def analyze_fall_video(video_path):
         "frames_analyzed": frames_analyzed,
         "events": events,
         "model": "MediaPipe PoseLandmarker Lite",
-        "method": "Rule-based temporal posture analysis",
+        "method": "Experimental temporal movement and posture analysis",
         "experimental": True,
     }
