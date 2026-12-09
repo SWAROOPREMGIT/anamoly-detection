@@ -1,0 +1,71 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ApiError, checkHealth, realApi } from '../api/client';
+import { createDemoApi } from '../fixtures/demo';
+import { useQuery } from '../hooks/useQuery';
+import type { Evaluation, ModelId } from '../research/artifacts';
+
+type Theme = 'obsidian' | 'porcelain';
+type Motion = 'system' | 'reduce';
+
+function preference(key: string) {
+  try { return localStorage.getItem('anomalyguard.' + key); } catch { return null; }
+}
+function savePreference(key: string, value: string) {
+  try { localStorage.setItem('anomalyguard.' + key, value); } catch { /* Preferences still apply for this session. */ }
+}
+
+function usePreferenceState() {
+  const [theme, setTheme] = useState<Theme>(() => preference('theme') === 'porcelain' ? 'porcelain' : 'obsidian');
+  const [motion, setMotion] = useState<Motion>(() => preference('motion') === 'reduce' ? 'reduce' : 'system');
+  const [demo, setDemoState] = useState(() => {
+    const query = new URLSearchParams(window.location.search).get('demo');
+    return query === '1' || (query !== '0' && import.meta.env.VITE_DEMO_MODE === 'true');
+  });
+  function setDemo(value: boolean) {
+    setDemoState(value);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('demo')) {
+      url.searchParams.set('demo', value ? '1' : '0');
+      window.history.replaceState(window.history.state, '', url);
+    }
+  }
+  const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
+  const api = useMemo(() => demo ? createDemoApi() : realApi, [demo]);
+  const health = useQuery(checkHealth, 30_000);
+  const status = useQuery(api.status, 30_000);
+  const unreachable = health.cause instanceof ApiError && (health.cause.kind === 'offline' || health.cause.kind === 'timeout');
+  const healthLabel = health.data ? 'Online' : health.loading ? 'Checking' : unreachable ? 'Offline' : 'Unavailable';
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'obsidian' ? '#000000' : '#ffffff');
+    savePreference('theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.motion = motion;
+    savePreference('motion', motion);
+  }, [motion]);
+
+  return {
+    theme, setTheme, motion, setMotion, demo, setDemo, api, health, healthLabel, status, evaluations,
+    addEvaluation: (evaluation: Evaluation) => setEvaluations(previous => [
+      ...previous.filter(value => value.model !== evaluation.model || value.kind !== evaluation.kind), evaluation,
+    ]),
+    removeEvaluation: (model: ModelId, kind: Evaluation['kind']) =>
+      setEvaluations(previous => previous.filter(value => value.model !== model || value.kind !== kind)),
+  };
+}
+
+const PreferencesContext = createContext<ReturnType<typeof usePreferenceState> | null>(null);
+
+export function PreferencesProvider({ children }: { children: ReactNode }) {
+  const preferences = usePreferenceState();
+  return <PreferencesContext.Provider value={preferences}>{children}</PreferencesContext.Provider>;
+}
+
+export function usePreferences() {
+  const value = useContext(PreferencesContext);
+  if (!value) throw new Error('PreferencesProvider is required.');
+  return value;
+}

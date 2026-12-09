@@ -1,0 +1,84 @@
+.workspace { min-height: 100dvh; display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); }
+.sidebar {
+  position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; min-width: 0;
+  padding: 18px 12px 12px; border-inline-end: 1px solid var(--border); background: var(--subtle);
+}
+.brand {
+  display: flex; align-items: center; gap: 9px; min-width: 0; padding: 1px 6px;
+  font-size: 14px; font-weight: 640; letter-spacing: -.035em; white-space: nowrap; line-height: 1.15;
+}
+.brand b { color: var(--muted); font-weight: 570; }
+.brand-mark {
+  width: 33px; height: 33px; display: grid; flex: 0 0 auto; place-items: center;
+  border-radius: 7px; border: 1px solid var(--control-border); background: var(--surface); color: var(--accent-fg);
+}
+.sidebar-nav { min-height: 0; display: flex; flex: 1; flex-direction: column; gap: 24px; margin-top: 30px; overflow-y: auto; }
+.nav-group { display: grid; gap: 3px; }
+.nav-caption { padding: 0 10px 4px; color: var(--muted); font-size: 11px; font-weight: 570; letter-spacing: .06em; text-transform: uppercase; }
+.nav-link {
+  position: relative; display: flex; align-items: center; gap: 9px; min-height: 39px; padding: 7px 9px 7px 10px;
+  border: 1px solid transparent; border-radius: 6px; color: var(--secondary); font-size: 13px; font-weight: 500;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.nav-link:hover { background: var(--surface); color: var(--text); }
+.nav-link.active { background: var(--surface); color: var(--text); border-color: var(--border); }
+.nav-link.active::before {
+  position: absolute; content: ''; inset: 8px auto 8px -1px; width: 2px; border-radius: 2px;
+  background: var(--accent);
+}
+.nav-link.active svg { color: var(--accent-fg); }
+.nav-footer { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
+.workspace-body { min-width: 0; }
+.sidebar, .topbar, .panel { transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
+.topbar {
+  position: sticky; top: 0; z-index: 5; min-height: var(--topbar); padding: 0 var(--shell-pad);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  border-bottom: 1px solid var(--border); background: var(--bg);
+}
+.topbar-actions, .breadcrumb { display: flex; align-items: center; min-width: 0; gap: 10px; }
+.breadcrumb { font-size: 13px; white-space: nowrap; }
+.breadcrumb-root, .breadcrumb-separator { color: var(--muted); }
+.topbar-divider { width: 1px; height: 18px; background: var(--border); }
+.topbar .status { background: transparent; }
+.mobile-menu { display: none; }
+.main-content { max-width: 1516px; margin: 0 auto; padding: 31px var(--shell-pad) 48px; scroll-margin-top: var(--topbar); }
+.main-content:focus { outline: none; }
+.skip-link {
+  position: fixed; z-index: 20; top: 6px; left: 6px; transform: translateY(-135%);
+  padding: 8px 12px; background: var(--primary-bg); color: var(--primary-fg); border-radius: var(--radius);
+}
+.skip-link:focus-visible { transform: none; }
+.demo-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px;
+  padding: 0 var(--shell-pad); color: var(--warning); background: var(--warning-bg);
+  border-bottom: 1px solid var(--border); font-size: 13px;
+}
+.demo-bar > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.demo-bar .button { color: var(--warning); min-height: 32px; }
+.demo-bar strong { font-weight: 610; }
+.dialog .sidebar-nav { margin-top: 8px; }
+.dialog .nav-link { min-height: 43px; }
+
+@media (min-width: 801px) and (max-width: 1060px) {
+  :root { --sidebar: 70px; }
+  .sidebar { padding-inline: 10px; }
+  .sidebar .brand { justify-content: center; padding: 0; }
+  .sidebar .brand > span:nth-child(2), .sidebar .nav-link span, .sidebar .nav-caption { display: none; }
+  .sidebar .nav-link { padding: 0; justify-content: center; min-height: 42px; }
+}
+@media (max-width: 800px) {
+  :root { --topbar: 54px; --shell-pad: 20px; }
+  .workspace { display: block; }
+  .sidebar, .breadcrumb-root, .breadcrumb-separator { display: none; }
+  .mobile-menu { display: inline-flex; margin-inline-start: -7px; }
+  .main-content { padding-top: 24px; }
+}
+@media (max-width: 540px) {
+  :root { --shell-pad: 16px; }
+  .topbar-actions, .breadcrumb { gap: 4px; }
+  .breadcrumb { font-size: 12px; }
+  .topbar .status { font-size: 11px; padding-inline: 3px; }
+  .topbar-divider { display: none; }
+  .demo-bar { font-size: 12px; }
+  .demo-bar > div { gap: 5px; }
+}

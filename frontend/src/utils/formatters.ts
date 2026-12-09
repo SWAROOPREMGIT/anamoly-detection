@@ -1,77 +1,64 @@
-export function formatTimestamp(ts: string): string {
-  try {
-    const date = new Date(ts);
-    if (isNaN(date.getTime())) return ts;
-    return date.toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  } catch {
-    return ts;
-  }
+import type { Analysis } from '../api/contracts';
+import { isModelResult } from '../api/adapters';
+
+export const unavailable = '—';
+const numbers = new Intl.NumberFormat();
+const datetime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+export const formatNumber = (value: number | null | undefined) => value == null ? unavailable : numbers.format(value);
+export const formatScore = (value: number | null | undefined) => value == null ? unavailable : (value * 100).toFixed(1) + '%';
+export const formatTime = (value: string | null | undefined) => value && Number.isFinite(Date.parse(value)) ? datetime.format(new Date(value)) : unavailable;
+export const formatSeconds = (value: number | null | undefined) => value == null ? unavailable : value < 1
+  ? Math.round(value * 1000) + ' ms' : value.toFixed(2) + ' s';
+export function formatBytes(bytes: number) {
+  return bytes < 1024 ** 2 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1024 ** 2).toFixed(1) + ' MB';
+}
+export function formatClipDuration(duration: number | null) {
+  if (duration === null) return unavailable;
+  const total = Math.round(duration);
+  const seconds = String(total % 60).padStart(2, '0');
+  return Math.floor(total / 60) + ':' + seconds;
 }
 
-export function formatRelativeTime(ts: string): string {
-  try {
-    const date = new Date(ts);
-    if (isNaN(date.getTime())) return ts;
-    const now = Date.now();
-    const diff = now - date.getTime();
-    const seconds = Math.floor(diff / 1000);
-    if (seconds < 60) return `${seconds}s ago`;
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes}m ago`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h ago`;
-    const days = Math.floor(hours / 24);
-    return `${days}d ago`;
-  } catch {
-    return ts;
-  }
+export function isFlagged(label: string | null) {
+  return label !== null && ['fight', 'fall', 'intrusion'].includes(label.toLowerCase());
 }
 
-export function formatConfidence(confidence: number): string {
-  return `${(confidence * 100).toFixed(1)}%`;
+export function classTone(label: string | null) {
+  if (label === 'Normal Activity' || label === 'NonFight') return 'success';
+  if (isFlagged(label)) return label === 'Fall' ? 'warning' : 'danger';
+  return 'neutral';
 }
 
-export function formatDuration(seconds: number): string {
-  if (seconds < 1) return `${(seconds * 1000).toFixed(0)}ms`;
-  if (seconds < 60) return `${seconds.toFixed(1)}s`;
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}m ${s}s`;
+export function orderedResults(results: Analysis[]) {
+  return [...results].sort((a, b) => (Date.parse(b.timestamp ?? '') || 0) - (Date.parse(a.timestamp ?? '') || 0));
 }
 
-export function formatNumber(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toString();
-}
-
-export function formatPercentage(value: number): string {
-  return `${(value * 100).toFixed(1)}%`;
-}
-
-export function getClassColor(cls: string): string {
-  const colors: Record<string, string> = {
-    Normal: '#10b981',
-    Fight: '#ef4444',
-    Violence: '#ef4444',
-    Fall: '#f59e0b',
-    Intrusion: '#8b5cf6',
-    Anomaly: '#ef4444',
+export function activitySummary(results: Analysis[]) {
+  const analyzed = orderedResults(results.filter(isModelResult));
+  const scores = analyzed.flatMap(result => result.score ?? []);
+  return {
+    analyzed, flagged: analyzed.filter(result => isFlagged(result.label)).length,
+    confidence: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
   };
-  return colors[cls] || '#3b82f6';
 }
 
-export function getSeverityLabel(severity: string): string {
-  return severity.charAt(0).toUpperCase() + severity.slice(1);
-}
-
-export function truncateText(text: string, maxLength: number): string {
-  if (text.length <= maxLength) return text;
-  return text.substring(0, maxLength) + '...';
+export function dailyActivity(results: Analysis[], days: number) {
+  const today = new Date();
+  const cutoff = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - days + 1));
+  const timeline = new Map<string, { date: string; count: number; flagged: number }>();
+  for (const result of results) {
+    if (!result.timestamp) continue;
+    const date = new Date(result.timestamp).toISOString().slice(0, 10);
+    if (new Date(date) < cutoff) continue;
+    const row = timeline.get(date) ?? { date, count: 0, flagged: 0 };
+    row.count += 1;
+    if (isFlagged(result.label)) row.flagged += 1;
+    timeline.set(date, row);
+  }
+  if (!timeline.size) return [];
+  return Array.from({ length: days }, (_, offset) => {
+    const date = new Date(cutoff.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+    return timeline.get(date) ?? { date, count: 0, flagged: 0 };
+  });
 }
