@@ -2,3 +2,10 @@ node_modules/
 __pycache__/
 venv/
 .env
+
+# Generated test videos
+backend/uploads/*.avi
+backend/uploads/*.mp4
+
+# Generated detection results
+backend/results/*.json

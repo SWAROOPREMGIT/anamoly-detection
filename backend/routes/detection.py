@@ -14,6 +14,7 @@ from services.detection_service import (
     get_all_results,
     get_result,
     run_detection,
+    run_two_stream_detection,
 )
 from utils.helpers import allowed_file, generate_unique_filename
 
@@ -54,7 +55,12 @@ def upload_video():
         return jsonify({"error": "Failed to save the uploaded file."}), 500
 
     # Run detection pipeline
-    result: Dict[str, Any] = run_detection(save_path, original_filename)
+    result: Dict[str, Any] = run_two_stream_detection(
+    save_path,
+    original_filename
+)
+
+   
     status_code = 200 if result.get("status") == "completed" else 500
     return jsonify(result), status_code
 

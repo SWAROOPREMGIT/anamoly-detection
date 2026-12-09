@@ -12,6 +12,7 @@ from flask_cors import CORS
 
 from config import Config
 from models.model_utils import is_model_loaded, load_model
+from models.two_stream_model import load_two_stream_models
 from routes.alerts import alerts_bp
 from routes.analytics import analytics_bp
 from routes.camera import camera_bp
@@ -68,6 +69,23 @@ def create_app() -> Flask:
         )
     except Exception as exc:
         logger.warning("Could not initialize model at startup: %s", exc)
+    # Load PyTorch Two-Stream models
+    logger.info("Initializing Two-Stream PyTorch models...")
+
+    try:
+        two_stream_status = load_two_stream_models(
+            os.path.join(os.path.dirname(__file__), "models")
+        )
+        logger.info(
+            "Two-Stream models initialized: %s",
+            two_stream_status
+        )
+
+    except Exception as exc:
+        logger.warning(
+            "Could not initialize Two-Stream models: %s",
+            exc
+        )        
 
     # ---------------------------------------------------------------- #
     # System endpoints
@@ -132,3 +150,4 @@ if __name__ == "__main__":
         port=Config.PORT,
         debug=Config.DEBUG,
     )
+  
