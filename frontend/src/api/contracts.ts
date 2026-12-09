@@ -1,0 +1,115 @@
+export type Severity = 'low' | 'medium' | 'high';
+export type SourceType = 'webcam' | 'rtsp' | 'ip';
+
+export interface Health {
+  service: string | null;
+  version: string | null;
+  timestamp: string | null;
+}
+
+export interface SystemStatus {
+  modelLoaded: boolean | null;
+  monitoringActive: boolean | null;
+  classes: string[];
+}
+
+export interface ModelInfo {
+  name: string;
+  kind: string | null;
+  loaded: boolean | null;
+  classes: string[];
+  frames: number | null;
+  size: number | null;
+  channels: number | null;
+  parameters: number | null;
+}
+
+export interface Prediction {
+  label: string;
+  score: number | null;
+}
+
+export interface Analysis {
+  id: string;
+  filename: string | null;
+  status: 'completed' | 'failed' | 'unknown';
+  modelLoaded: boolean | null;
+  label: string | null;
+  score: number | null;
+  timestamp: string | null;
+  elapsed: number | null;
+  frames: number | null;
+  sequences: number | null;
+  predictions: Prediction[];
+  clip: { duration: number | null; fps: number | null; width: number | null; height: number | null };
+}
+
+export interface ReviewEvent {
+  id: string;
+  detectionId: string | null;
+  filename: string | null;
+  label: string | null;
+  severity: Severity | null;
+  score: number | null;
+  timestamp: string | null;
+  acknowledged: boolean | null;
+  acknowledgedAt: string | null;
+}
+
+export interface SourceDraft {
+  name: string;
+  url: string;
+  type: SourceType;
+}
+
+export interface Source {
+  id: string;
+  name: string;
+  url: string | null;
+  type: SourceType | null;
+  status: 'connected' | 'disconnected' | null;
+  lastChecked: string | null;
+}
+
+export interface FeedEvent {
+  label: string;
+  score: number | null;
+  frame: number | null;
+  timestamp: string | null;
+  modelLoaded: boolean | null;
+}
+
+export interface MonitorStatus {
+  active: boolean;
+  source: string | null;
+  startedAt: string | null;
+  frames: number | null;
+  latest: FeedEvent | null;
+}
+
+export interface FeedHandlers {
+  open: () => void;
+  event: (event: FeedEvent) => void;
+  ended: () => void;
+  unavailable: () => void;
+}
+
+export interface WorkspaceApi {
+  status(signal: AbortSignal): Promise<SystemStatus>;
+  model(signal: AbortSignal): Promise<ModelInfo>;
+  results(signal: AbortSignal): Promise<Analysis[]>;
+  analyze(file: File, signal: AbortSignal, progress: (percent: number | null) => void): Promise<Analysis>;
+  removeResult(id: string, signal: AbortSignal): Promise<void>;
+  events(signal: AbortSignal): Promise<ReviewEvent[]>;
+  pendingEvents(signal: AbortSignal): Promise<number | null>;
+  acknowledge(id: string, signal: AbortSignal): Promise<ReviewEvent>;
+  removeEvent(id: string, signal: AbortSignal): Promise<void>;
+  sources(signal: AbortSignal): Promise<Source[]>;
+  addSource(draft: SourceDraft, signal: AbortSignal): Promise<void>;
+  probeSource(id: string, signal: AbortSignal): Promise<void>;
+  removeSource(id: string, signal: AbortSignal): Promise<void>;
+  monitoring(signal: AbortSignal): Promise<MonitorStatus>;
+  start(source: string, signal: AbortSignal): Promise<void>;
+  stop(signal: AbortSignal): Promise<void>;
+  subscribe(handlers: FeedHandlers): () => void;
+}

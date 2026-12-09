@@ -1,171 +1,125 @@
-import { useState, useMemo } from 'react';
-import { Bell, ShieldAlert, CheckCircle, Flame, Filter } from 'lucide-react';
-import PageTransition from '../components/layout/PageTransition';
-import AlertList from '../components/alerts/AlertList';
-import type { AlertItem } from '../components/alerts/AlertCard';
-import { useApi } from '../hooks/useApi';
-import client from '../api/client';
+import { useMemo, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, FileText, Trash2 } from 'lucide-react';
+import { usePreferences } from '../providers/Preferences';
+import { useAction, useQuery } from '../hooks/useQuery';
+import type { ReviewEvent } from '../api/contracts';
+import { isModelResult } from '../api/adapters';
+import { Button, Confirm, Details, Empty, Message, Modal, PageHeader, Panel, Skeleton, Status } from '../components/ui';
+import { formatScore, formatTime, unavailable } from '../utils/formatters';
+
+const pageSize = 8;
+const severityOrder = { high: 3, medium: 2, low: 1 };
+const severityTone = { high: 'danger', medium: 'warning', low: 'neutral' } as const;
 
 export default function Alerts() {
-  const [filterSeverity, setFilterSeverity] = useState('ALL');
-  const [filterStatus, setFilterStatus] = useState<'ALL' | 'UNACK' | 'ACK'>('ALL');
+  const { api, demo } = usePreferences();
+  const events = useQuery(api.events);
+  const results = useQuery(api.results);
+  const action = useAction();
+  const [search, setSearch] = useState('');
+  const [severity, setSeverity] = useState('all');
+  const [review, setReview] = useState('all');
+  const [sort, setSort] = useState('newest');
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<ReviewEvent | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const predictors = useMemo(() => new Set((results.data ?? []).filter(isModelResult).map(row => row.id)), [results.data]);
+  const verified = (item: ReviewEvent) => item.detectionId !== null && predictors.has(item.detectionId);
+  const rows = useMemo(() => (events.data ?? []).filter(item => {
+    const match = ((item.label ?? '') + ' ' + (item.filename ?? '')).toLowerCase().includes(search.trim().toLowerCase());
+    const matchSeverity = severity === 'all' || item.severity === severity;
+    const matchReview = review === 'all' || (review === 'reviewed' ? item.acknowledged === true : item.acknowledged === false);
+    return match && matchSeverity && matchReview;
+  }).sort((first, second) => {
+    const newer = (Date.parse(second.timestamp ?? '') || 0) - (Date.parse(first.timestamp ?? '') || 0);
+    if (sort === 'oldest') return -newer;
+    if (sort === 'severity') return (second.severity ? severityOrder[second.severity] : 0) -
+      (first.severity ? severityOrder[first.severity] : 0) || newer;
+    return newer;
+  }), [events.data, search, severity, review, sort]);
 
-  // Fetch alerts
-  const { data, loading, refetch } = useApi<{
-    alerts: AlertItem[];
-    total: number;
-  }>('/api/alerts/');
-
-  // Fetch alert stats
-  const { data: stats, refetch: refetchStats } = useApi<{
-    total: number;
-    acknowledged: number;
-    unacknowledged: number;
-    by_severity: { high: number; medium: number; low: number };
-    by_type: Record<string, number>;
-  }>('/api/alerts/stats');
-
-  const alerts = data?.alerts || [];
-
-  const handleAcknowledge = async (id: string) => {
-    await client.put(`/api/alerts/${id}/acknowledge`);
-    refetch();
-    refetchStats();
-  };
-
-  const handleDelete = async (id: string) => {
-    await client.delete(`/api/alerts/${id}`);
-    refetch();
-    refetchStats();
-  };
-
-  const filteredAlerts = useMemo(() => {
-    return alerts.filter((a) => {
-      const matchSev =
-        filterSeverity === 'ALL' ||
-        a.severity.toUpperCase() === filterSeverity;
-      const matchStatus =
-        filterStatus === 'ALL' ||
-        (filterStatus === 'UNACK' && !a.acknowledged) ||
-        (filterStatus === 'ACK' && a.acknowledged);
-      return matchSev && matchStatus;
+  const finalPage = Math.max(1, Math.ceil(rows.length / pageSize));
+  const current = Math.min(page, finalPage);
+  const first = (current - 1) * pageSize;
+  const filter = (update: (value: string) => void, value: string) => { update(value); setPage(1); };
+  const labelReview = (item: ReviewEvent) => item.acknowledged === true ? 'Acknowledged' : item.acknowledged === false ? 'Needs review' : 'Unknown';
+  const open = (item: ReviewEvent) => { action.clearError(); setSelected(item); };
+  function markReviewed(item: ReviewEvent) {
+    void action.run(async signal => {
+      const record = await api.acknowledge(item.id, signal);
+      if (!signal.aborted) {
+        setSelected(previous => previous?.id === item.id ? record : previous);
+        events.reload();
+      }
     });
-  }, [alerts, filterSeverity, filterStatus]);
+  }
 
-  return (
-    <PageTransition>
-      <div className="space-y-6">
-        {/* Header */}
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <Bell className="w-5 h-5 text-rose-400" />
-            <h2 className="text-xl font-bold tracking-tight text-white font-mono">
-              SECURITY INCIDENT & ALERT CONSOLE
-            </h2>
-          </div>
-          <p className="text-xs text-zinc-400 font-mono">
-            Automated event logs triggered by high-confidence violence and anomaly detections.
-          </p>
-        </div>
-
-        {/* Stats Row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl">
-            <span className="text-[10px] font-mono uppercase text-zinc-400 block mb-1">
-              Total Incidents
-            </span>
-            <span className="text-2xl font-bold text-white font-mono">
-              {stats?.total ?? alerts.length}
-            </span>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-rose-950/20 border border-rose-500/30 backdrop-blur-xl">
-            <span className="text-[10px] font-mono uppercase text-rose-400 block mb-1 flex items-center gap-1">
-              <Flame className="w-3 h-3" />
-              High Severity
-            </span>
-            <span className="text-2xl font-bold text-rose-400 font-mono">
-              {stats?.by_severity?.high ?? 0}
-            </span>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-amber-950/20 border border-amber-500/30 backdrop-blur-xl">
-            <span className="text-[10px] font-mono uppercase text-amber-400 block mb-1 flex items-center gap-1">
-              <ShieldAlert className="w-3 h-3" />
-              Pending Review
-            </span>
-            <span className="text-2xl font-bold text-amber-400 font-mono">
-              {stats?.unacknowledged ?? 0}
-            </span>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-emerald-950/20 border border-emerald-500/30 backdrop-blur-xl">
-            <span className="text-[10px] font-mono uppercase text-emerald-400 block mb-1 flex items-center gap-1">
-              <CheckCircle className="w-3 h-3" />
-              Acknowledged
-            </span>
-            <span className="text-2xl font-bold text-emerald-400 font-mono">
-              {stats?.acknowledged ?? 0}
-            </span>
-          </div>
-        </div>
-
-        {/* Filters and List */}
-        <div className="p-6 rounded-3xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.04]">
-            <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-cyan-400" />
-              <span className="text-xs font-mono uppercase text-zinc-300 font-semibold tracking-wider">
-                Filter Dispatch Queue
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Status Filter */}
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-900 border border-white/5 text-xs font-mono">
-                {(['ALL', 'UNACK', 'ACK'] as const).map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => setFilterStatus(st)}
-                    className={`px-2.5 py-1 rounded-lg transition-all ${
-                      filterStatus === st
-                        ? 'bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/30'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    {st === 'ALL' ? 'All Status' : st === 'UNACK' ? 'Pending' : 'Resolved'}
-                  </button>
-                ))}
-              </div>
-
-              {/* Severity Filter */}
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-900 border border-white/5 text-xs font-mono">
-                {['ALL', 'HIGH', 'MEDIUM', 'LOW'].map((sev) => (
-                  <button
-                    key={sev}
-                    onClick={() => setFilterSeverity(sev)}
-                    className={`px-2.5 py-1 rounded-lg transition-all ${
-                      filterSeverity === sev
-                        ? 'bg-rose-500/20 text-rose-300 font-bold border border-rose-500/30'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    {sev}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <AlertList
-            alerts={filteredAlerts}
-            onAcknowledge={handleAcknowledge}
-            onDelete={handleDelete}
-            loading={loading}
-          />
-        </div>
+  return <div className="stack">
+    <PageHeader title="Event Log" description="Review flagged events and acknowledge them after human verification."
+      action={<Button onClick={() => { events.reload(); results.reload(); }}>Refresh events</Button>} />
+    <Panel title="Event records" description={demo ? 'Synthetic events for review practice.' : 'Scores appear when a trained-model analysis can be matched to the event.'}>
+      <div className="filters">
+        <label className="field"><span>Search</span><input className="input" type="search" placeholder="Class or video" value={search}
+          onChange={event => filter(setSearch, event.target.value)} /></label>
+        <label className="field"><span>Severity</span><select value={severity} onChange={event => filter(setSeverity, event.target.value)}>
+          <option value="all">All severities</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+        </select></label>
+        <label className="field"><span>Review state</span><select value={review} onChange={event => filter(setReview, event.target.value)}>
+          <option value="all">All states</option><option value="pending">Needs review</option><option value="reviewed">Acknowledged</option>
+        </select></label>
+        <label className="field"><span>Sort</span><select value={sort} onChange={event => filter(setSort, event.target.value)}>
+          <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="severity">Highest severity</option>
+        </select></label>
       </div>
-    </PageTransition>
-  );
+      {events.error ? <div className="panel-content"><Message tone="danger" action={<Button onClick={() => events.reload()}>Retry</Button>}>{events.error}</Message></div>
+        : events.loading && !events.data ? <Skeleton label="Loading event records" />
+        : rows.length ? <>
+          <div className="table-scroll" role="region" aria-label="Event log records" tabIndex={0}><table>
+            <thead><tr><th scope="col">Classification</th><th scope="col" className="desktop-cell">Recorded at</th><th scope="col" className="desktop-cell">Confidence</th><th scope="col" className="desktop-cell">Severity</th>
+              <th scope="col">Review state</th><th scope="col"><span className="visually-hidden">Details</span></th></tr></thead>
+            <tbody>{rows.slice(first, first + pageSize).map(item => <tr key={item.id}>
+              <td>{item.label ?? 'Unclassified'}{!demo && !verified(item) && <span className="event-provenance">Unverified record</span>}<span className="mobile-event-time mono">{formatTime(item.timestamp)}</span></td><td className="mono desktop-cell">{formatTime(item.timestamp)}</td>
+              <td className="mono desktop-cell">{verified(item) ? formatScore(item.score) : unavailable}</td>
+              <td className="desktop-cell"><Status tone={item.severity ? severityTone[item.severity] : 'neutral'}>{item.severity ?? 'Unknown'}</Status></td>
+              <td><span className="review-state">{item.acknowledged && <Check size={15} aria-hidden />}{labelReview(item)}</span></td>
+              <td className="table-end"><Button variant="quiet" aria-label={'Review ' + (item.filename ?? item.label ?? 'event')}
+                onClick={() => open(item)}>Review</Button></td>
+            </tr>)}</tbody>
+          </table></div>
+          <div className="table-footer inline-between">
+            <span className="mono">{first + 1}–{Math.min(first + pageSize, rows.length)} of {rows.length}</span>
+            <div className="inline">
+              <Button className="icon-button" aria-label="Previous page" disabled={current <= 1} onClick={() => setPage(current - 1)}><ChevronLeft size={17} aria-hidden /></Button>
+              <Button className="icon-button" aria-label="Next page" disabled={current >= finalPage} onClick={() => setPage(current + 1)}><ChevronRight size={17} aria-hidden /></Button>
+            </div>
+          </div>
+        </> : <Empty title={events.data?.length ? 'No matching events' : 'No events recorded'} icon={<FileText size={22} />}
+          description={events.data?.length ? 'Try another search or filter.' : 'Events appear when the backend records a flagged prediction.'} />}
+    </Panel>
+    {selected && !confirm && <Modal title="Review event" dismiss={() => setSelected(null)} drawer>
+      <div className="inline-between"><h3>{selected.label ?? 'Unclassified'}</h3>
+        <Status tone={selected.acknowledged ? 'success' : 'neutral'}>{labelReview(selected)}</Status></div>
+      <Details items={[
+        { label: 'Clip', value: selected.filename ?? unavailable },
+        { label: 'Recorded at', value: formatTime(selected.timestamp), mono: true },
+        { label: 'Confidence', value: verified(selected) ? formatScore(selected.score) : unavailable, mono: true },
+        { label: 'Severity', value: selected.severity ?? unavailable },
+        { label: 'Evidence', value: demo ? 'Synthetic example' : verified(selected) ? 'Matched model analysis' : 'Unverified record' },
+        { label: 'Acknowledged at', value: formatTime(selected.acknowledgedAt), mono: true },
+      ]} />
+      <p className="small">Acknowledgement records your review. Verify the clip and context before treating an event as evidence.</p>
+      {action.error && <Message tone="danger">{action.error}</Message>}
+      <div className="dialog-actions">
+        <Button variant="danger" onClick={() => { action.clearError(); setConfirm(true); }}><Trash2 size={16} aria-hidden />Delete event</Button>
+        <Button variant="primary" disabled={selected.acknowledged !== false || action.busy} onClick={() => markReviewed(selected)}>
+          <Check size={16} aria-hidden />Acknowledge
+        </Button>
+      </div>
+    </Modal>}
+    {selected && confirm && <Confirm title="Delete event" action="Delete event" description="This removes the saved event from the Event Log."
+      dismiss={() => setConfirm(false)} busy={action.busy} error={action.error} confirm={() => void action.run(async signal => {
+        await api.removeEvent(selected.id, signal);
+        if (!signal.aborted) { setConfirm(false); setSelected(null); events.reload(); }
+      })} />}
+  </div>;
 }
-
