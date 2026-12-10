@@ -1,31 +1,42 @@
+
 """
 Main entry point for the Video Anomaly and Violence Detection backend.
 """
 
 import logging
-import os
 import sys
 from datetime import datetime, timezone
 
 from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
 
-from config import Config
-from models.model_utils import is_model_loaded, load_model
-from models.two_stream_model import load_two_stream_models
-from routes.alerts import alerts_bp
-from routes.analytics import analytics_bp
-from routes.camera import camera_bp
-from routes.detection import detection_bp
-from routes.live import _monitor, live_bp
+# Support both package execution (python -m backend.app)
+# and direct execution from the backend directory (python app.py).
+if __package__ == "backend":
+    from .config import Config
+    from .models.model_utils import is_model_loaded, load_model
+    from .models.two_stream_model import load_two_stream_models
+    from .routes.alerts import alerts_bp
+    from .routes.analytics import analytics_bp
+    from .routes.camera import camera_bp
+    from .routes.detection import detection_bp
+    from .routes.live import _monitor, live_bp
+else:
+    from config import Config
+    from models.model_utils import is_model_loaded, load_model
+    from models.two_stream_model import load_two_stream_models
+    from routes.alerts import alerts_bp
+    from routes.analytics import analytics_bp
+    from routes.camera import camera_bp
+    from routes.detection import detection_bp
+    from routes.live import _monitor, live_bp
+
 
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    handlers=[
-        logging.StreamHandler(sys.stdout),
-    ],
+    handlers=[logging.StreamHandler(sys.stdout)],
 )
 logger = logging.getLogger(__name__)
 
@@ -57,7 +68,7 @@ def create_app() -> Flask:
     app.register_blueprint(camera_bp)
     app.register_blueprint(live_bp)
 
-    # Load machine learning model (gracefully handles absence of trained weights)
+    # Initialize the configured anomaly detection model
     logger.info("Initializing anomaly detection model...")
     try:
         load_model(
@@ -69,23 +80,16 @@ def create_app() -> Flask:
         )
     except Exception as exc:
         logger.warning("Could not initialize model at startup: %s", exc)
-    # Load PyTorch Two-Stream models
-    logger.info("Initializing Two-Stream PyTorch models...")
 
+    # Initialize Two-Stream PyTorch models
+    logger.info("Initializing Two-Stream PyTorch models...")
     try:
         two_stream_status = load_two_stream_models(
-            os.path.join(os.path.dirname(__file__), "models")
+            Config.TWO_STREAM_MODELS_DIR
         )
-        logger.info(
-            "Two-Stream models initialized: %s",
-            two_stream_status
-        )
-
+        logger.info("Two-Stream models initialized: %s", two_stream_status)
     except Exception as exc:
-        logger.warning(
-            "Could not initialize Two-Stream models: %s",
-            exc
-        )        
+        logger.warning("Could not initialize Two-Stream models: %s", exc)
 
     # ---------------------------------------------------------------- #
     # System endpoints
@@ -107,6 +111,9 @@ def create_app() -> Flask:
         return jsonify({
             "status": "online",
             "model_loaded": is_model_loaded(),
+            "model_mode": Config.MODEL_MODE,
+            "dummy_mode": Config.MODEL_MODE == "dummy",
+            "live_ready": is_model_loaded() or Config.MODEL_MODE == "dummy",
             "monitoring_active": _monitor.active,
             "classes_supported": Config.CLASS_LABELS,
             "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -118,12 +125,15 @@ def create_app() -> Flask:
         return send_from_directory(Config.UPLOAD_FOLDER, filename)
 
     # ---------------------------------------------------------------- #
-    # Error Handlers
+    # Error handlers
     # ---------------------------------------------------------------- #
 
     @app.errorhandler(400)
     def bad_request(error):
-        return jsonify({"error": "Bad request", "details": str(error)}), 400
+        return jsonify({
+            "error": "Bad request",
+            "details": str(error),
+        }), 400
 
     @app.errorhandler(404)
     def not_found(error):
@@ -131,7 +141,9 @@ def create_app() -> Flask:
 
     @app.errorhandler(413)
     def request_entity_too_large(error):
-        return jsonify({"error": "Uploaded file is too large (max 500 MB)"}), 413
+        return jsonify({
+            "error": "Uploaded file is too large (max 500 MB)"
+        }), 413
 
     @app.errorhandler(500)
     def internal_server_error(error):
@@ -143,11 +155,15 @@ def create_app() -> Flask:
 
 app = create_app()
 
+
 if __name__ == "__main__":
-    logger.info("Starting Anomaly Detection API Server on %s:%d", Config.HOST, Config.PORT)
+    logger.info(
+        "Starting Anomaly Detection API Server on %s:%d",
+        Config.HOST,
+        Config.PORT,
+    )
     app.run(
         host=Config.HOST,
         port=Config.PORT,
         debug=Config.DEBUG,
     )
-  

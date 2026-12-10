@@ -8,40 +8,55 @@ Alerts are stored in a single JSON file (results/alerts.json).
 import json
 import logging
 import os
+import threading
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from config import Config
+if __package__ and __package__.startswith("backend."):
+    from ..config import Config
+else:
+    from config import Config
 
 logger = logging.getLogger(__name__)
 
-_ALERTS_FILE: str = os.path.join(Config.RESULTS_FOLDER, "alerts.json")
+_ALERTS_LOCK = threading.Lock()
+
+
+def _alerts_file_path() -> str:
+    return os.path.join(Config.RESULTS_FOLDER, "alerts.json")
 
 
 def _ensure_file() -> None:
     os.makedirs(Config.RESULTS_FOLDER, exist_ok=True)
+    path = _alerts_file_path()
 
-    if not os.path.isfile(_ALERTS_FILE):
-        with open(_ALERTS_FILE, "w", encoding="utf-8") as fh:
+    if not os.path.isfile(path):
+        with open(path, "w", encoding="utf-8") as fh:
             json.dump([], fh)
 
 
 def _load_alerts() -> List[Dict]:
     _ensure_file()
+    path = _alerts_file_path()
 
-    with open(_ALERTS_FILE, "r", encoding="utf-8") as fh:
+    with open(path, "r", encoding="utf-8") as fh:
         try:
-            return json.load(fh)
+            data = json.load(fh)
+            return data if isinstance(data, list) else []
         except json.JSONDecodeError:
             return []
 
 
 def _save_alerts(alerts: List[Dict]) -> None:
     _ensure_file()
+    path = _alerts_file_path()
+    tmp_path = f"{path}.tmp"
 
-    with open(_ALERTS_FILE, "w", encoding="utf-8") as fh:
+    with open(tmp_path, "w", encoding="utf-8") as fh:
         json.dump(alerts, fh, indent=2, default=str)
+
+    os.replace(tmp_path, path)
 
 
 # ------------------------------------------------------------------
@@ -54,51 +69,82 @@ def generate_alert(
     confidence: Optional[float],
     filename: str,
     event_timestamp_seconds: Optional[float] = None,
+    *,
+    event_id: Optional[str] = None,
+    camera_id: Optional[str] = None,
+    source: Optional[str] = None,
+    threshold: Optional[float] = None,
+    consecutive_clips: Optional[int] = None,
+    alert_status: str = "triggered",
+    notification_status: Optional[Dict[str, Any]] = None,
+    clip_path: Optional[str] = None,
+    clip_status: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Create a new alert and persist it.
+    Create a structured alert and persist it atomically.
 
-    Args:
-        detection_id: ID of the detection that triggered the alert.
-        detection_class: Predicted class label.
-        confidence: Prediction confidence, or None if uncalibrated.
-        filename: Original video filename.
-        event_timestamp_seconds: Optional event time within the video.
-
-    Returns:
-        The newly created alert dictionary.
+    Supports both uploaded-video detections and real-time incidents.
+    Confidence may be None for uncalibrated detections.
     """
 
+    resolved_id = event_id or str(uuid.uuid4())
+    resolved_camera = camera_id or source or filename
+
+    resolved_threshold = float(
+        threshold
+        if threshold is not None
+        else Config.CONFIDENCE_THRESHOLD
+    )
+
     if confidence is not None:
+        confidence_value = round(float(confidence), 4)
         message = (
             f"{detection_class} detected with "
-            f"{confidence:.1%} confidence in {filename}"
+            f"{float(confidence):.1%} confidence in {filename}"
         )
-        confidence_value = round(confidence, 4)
     else:
-        message = (
-            f"Possible {detection_class.lower()} detected in {filename}"
-        )
         confidence_value = None
+        message = (
+            f"Possible {detection_class.lower()} detected "
+            f"in {filename}"
+        )
 
     alert: Dict[str, Any] = {
-        "id": str(uuid.uuid4()),
+        "id": resolved_id,
+        "event_id": resolved_id,
         "detection_id": detection_id,
         "type": detection_class,
+        "anomaly_type": detection_class,
         "severity": Config.SEVERITY_MAP.get(
             detection_class, "low"
         ),
         "confidence": confidence_value,
+        "threshold": round(resolved_threshold, 4),
+        "consecutive_clips": (
+            int(consecutive_clips)
+            if consecutive_clips is not None
+            else 1
+        ),
+        "camera_id": resolved_camera,
+        "source": source or resolved_camera,
         "filename": filename,
+        "alert_status": alert_status,
+        "notification_status": notification_status or {},
+        "clip_path": clip_path,
+        "clip_status": (
+            clip_status
+            or ("recording" if clip_path else "none")
+        ),
         "message": message,
         "acknowledged": False,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "event_timestamp_seconds": event_timestamp_seconds,
     }
 
-    alerts = _load_alerts()
-    alerts.insert(0, alert)
-    _save_alerts(alerts)
+    with _ALERTS_LOCK:
+        alerts = _load_alerts()
+        alerts.insert(0, alert)
+        _save_alerts(alerts)
 
     logger.info(
         "Alert %s generated: %s (%s)",
@@ -110,13 +156,35 @@ def generate_alert(
     return alert
 
 
+def update_alert(
+    alert_id: str,
+    updates: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """Update fields on an existing persisted alert."""
+
+    with _ALERTS_LOCK:
+        alerts = _load_alerts()
+
+        for alert in alerts:
+            if (
+                alert.get("id") == alert_id
+                or alert.get("event_id") == alert_id
+            ):
+                alert.update(updates)
+                _save_alerts(alerts)
+                return alert
+
+    return None
+
+
 def get_alerts(
     limit: int = 0,
     severity: Optional[str] = None,
 ) -> List[Dict]:
     """Retrieve alerts with optional filtering."""
 
-    alerts = _load_alerts()
+    with _ALERTS_LOCK:
+        alerts = _load_alerts()
 
     if severity:
         alerts = [
@@ -133,8 +201,14 @@ def get_alerts(
 def get_alert(alert_id: str) -> Optional[Dict]:
     """Get a single alert by ID."""
 
-    for alert in _load_alerts():
-        if alert["id"] == alert_id:
+    with _ALERTS_LOCK:
+        alerts = _load_alerts()
+
+    for alert in alerts:
+        if (
+            alert.get("id") == alert_id
+            or alert.get("event_id") == alert_id
+        ):
             return alert
 
     return None
@@ -143,19 +217,24 @@ def get_alert(alert_id: str) -> Optional[Dict]:
 def acknowledge_alert(alert_id: str) -> Optional[Dict]:
     """Mark an alert as acknowledged."""
 
-    alerts = _load_alerts()
+    with _ALERTS_LOCK:
+        alerts = _load_alerts()
 
-    for alert in alerts:
-        if alert["id"] == alert_id:
-            alert["acknowledged"] = True
-            alert["acknowledged_at"] = (
-                datetime.now(timezone.utc).isoformat()
-            )
+        for alert in alerts:
+            if (
+                alert.get("id") == alert_id
+                or alert.get("event_id") == alert_id
+            ):
+                alert["acknowledged"] = True
+                alert["alert_status"] = "acknowledged"
+                alert["acknowledged_at"] = (
+                    datetime.now(timezone.utc).isoformat()
+                )
 
-            _save_alerts(alerts)
+                _save_alerts(alerts)
 
-            logger.info("Alert %s acknowledged", alert_id)
-            return alert
+                logger.info("Alert %s acknowledged", alert_id)
+                return alert
 
     return None
 
@@ -163,18 +242,22 @@ def acknowledge_alert(alert_id: str) -> Optional[Dict]:
 def delete_alert(alert_id: str) -> bool:
     """Delete an alert by ID."""
 
-    alerts = _load_alerts()
-    original_len = len(alerts)
+    with _ALERTS_LOCK:
+        alerts = _load_alerts()
+        original_len = len(alerts)
 
-    alerts = [
-        alert for alert in alerts
-        if alert["id"] != alert_id
-    ]
+        alerts = [
+            alert for alert in alerts
+            if (
+                alert.get("id") != alert_id
+                and alert.get("event_id") != alert_id
+            )
+        ]
 
-    if len(alerts) < original_len:
-        _save_alerts(alerts)
-        logger.info("Alert %s deleted", alert_id)
-        return True
+        if len(alerts) < original_len:
+            _save_alerts(alerts)
+            logger.info("Alert %s deleted", alert_id)
+            return True
 
     return False
 
@@ -182,13 +265,16 @@ def delete_alert(alert_id: str) -> bool:
 def get_alert_stats() -> Dict[str, Any]:
     """Compute aggregate alert statistics."""
 
-    alerts = _load_alerts()
+    with _ALERTS_LOCK:
+        alerts = _load_alerts()
 
     total = len(alerts)
+
     acknowledged = sum(
         1 for alert in alerts
         if alert.get("acknowledged")
     )
+
     unacknowledged = total - acknowledged
 
     severity_counts: Dict[str, int] = {

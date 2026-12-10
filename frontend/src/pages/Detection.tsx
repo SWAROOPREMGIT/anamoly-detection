@@ -1,220 +1,220 @@
-import { useState, useMemo } from 'react';
-import { AnimatePresence } from 'framer-motion';
-import { Scan, Search, Sparkles } from 'lucide-react';
-import PageTransition from '../components/layout/PageTransition';
-import VideoUploader from '../components/detection/VideoUploader';
-import ResultCard from '../components/detection/ResultCard';
-import EmptyState from '../components/common/EmptyState';
-import { useApi } from '../hooks/useApi';
-import client from '../api/client';
+import { useEffect, useRef, useState } from 'react';
+import { XCircle, Clapperboard, FileVideo, ScanLine, Trash2, Upload } from 'lucide-react';
+import { usePreferences } from '../providers/Preferences';
+import { errorMessage, useAction, useQuery } from '../hooks/useQuery';
+import { Confirm, Button, Details, Empty, Message, Modal, PageHeader, Panel, Skeleton } from '../components/ui';
+import { AnalysisTable, analysisLabel } from '../components/AnalysisTable';
+import { isModelResult } from '../api/adapters';
+import type { Analysis } from '../api/contracts';
+import { validateVideo, videoExtensions } from '../features/videoUpload';
+import { classTone, formatBytes, formatClipDuration, formatNumber, formatScore, formatSeconds, formatTime,
+  orderedResults, unavailable } from '../utils/formatters';
 
-interface ResultData {
-  id: string;
-  filename: string;
-  status: string;
-  dominant_class?: string;
-  dominant_confidence?: number;
-  predictions?: Array<{ class: string; confidence: number }>;
-  timestamp: string;
-  duration?: number;
-  frames_analyzed?: number;
-  sequences_analyzed?: number;
-  alert_id?: string;
-  model_loaded?: boolean;
+type Phase = { state: 'idle' } | { state: 'uploading'; percent: number | null } | { state: 'processing' };
+
+function AnalysisResult({ record, model, demo }: { record: Analysis; model: string | null; demo: boolean }) {
+  const verified = isModelResult(record);
+  return <div className="result-content">
+    <div className="result-summary">
+      <div><span className="result-label">{demo ? 'Example classification' : 'Clip classification'}</span>
+        <h3>{analysisLabel(record)}</h3></div>
+      {verified && <span className={'result-score mono tone-' + classTone(record.label)}>{formatScore(record.score)}</span>}
+    </div>
+    {!verified && <Message>
+      {record.modelLoaded === false ? 'This record came from the backend’s fallback. A model score is unavailable.'
+        : record.status === 'failed' ? 'The backend did not complete this analysis.' : 'The backend did not return a confirmed model prediction.'}
+    </Message>}
+    <Details items={[
+      { label: 'Model', value: verified ? model ?? unavailable : unavailable },
+      { label: 'Frames analyzed', value: formatNumber(record.frames), mono: true },
+      { label: 'Sequences', value: formatNumber(record.sequences), mono: true },
+      { label: 'Processing time', value: formatSeconds(record.elapsed), mono: true },
+      { label: 'Analyzed at', value: formatTime(record.timestamp), mono: true },
+    ]} />
+    {(record.clip.fps !== null || record.clip.duration !== null || record.clip.width) && <details className="technical">
+      <summary>Clip metadata</summary><Details items={[
+        { label: 'Clip duration', value: formatClipDuration(record.clip.duration), mono: true },
+        { label: 'Frame rate', value: record.clip.fps === null ? unavailable : record.clip.fps + ' fps', mono: true },
+        { label: 'Resolution', value: record.clip.width && record.clip.height ? record.clip.width + ' × ' + record.clip.height : unavailable, mono: true },
+      ]} />
+    </details>}
+    {verified && record.predictions.length > 0 && <div className="score-list">
+      <h3>Class probabilities</h3>
+      {record.predictions.map(item => <div className="score-row" key={item.label}>
+        <span>{item.label}</span>
+        {item.score !== null && <progress value={item.score} max={1} aria-label={item.label + ' probability'} />}
+        <span className="mono">{formatScore(item.score)}</span>
+      </div>)}
+    </div>}
+    <p className="small">{demo ? 'This example is generated. The selected clip was not uploaded or classified.'
+      : 'A clip-level estimate can be wrong. Review the footage and surrounding context before drawing conclusions.'}</p>
+  </div>;
 }
 
 export default function Detection() {
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [filterClass, setFilterClass] = useState('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [latestResult, setLatestResult] = useState<ResultData | null>(null);
+  const { api, demo, status, health } = usePreferences();
+  const history = useQuery(api.results);
+  const model = useQuery(api.model);
+  const input = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [metadata, setMetadata] = useState<{ duration: number | null; width: number; height: number } | null>(null);
+  const [playbackError, setPlaybackError] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [phase, setPhase] = useState<Phase>({ state: 'idle' });
+  const [validation, setValidation] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [result, setResult] = useState<Analysis | null>(null);
+  const [inspected, setInspected] = useState<Analysis | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [shown, setShown] = useState(6);
+  const deletion = useAction();
+  const busy = phase.state !== 'idle';
+  const ready = status.data?.modelLoaded === true && (demo || !!health.data);
+  const rows = orderedResults(history.data ?? []);
+  const notes = demo ? 'The fixture returns an example without uploading the clip.' : 'Your clip stays on this device until you click Analyze video.';
 
-  // Fetch past results
-  const { data, loading, refetch } = useApi<{
-    results: ResultData[];
-    total: number;
-  }>('/api/detection/results');
+  useEffect(() => {
+    if (!file) { setPreview(null); return; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  useEffect(() => () => request.current?.abort(), []);
 
-  const results = data?.results || [];
+  function clear() {
+    setFile(null); setMetadata(null); setPlaybackError(false); setResult(null);
+    setError(null); setNotice(null); setValidation(null);
+    if (input.current) input.current.value = '';
+  }
 
-  const handleUpload = async (file: File) => {
-    setIsUploading(true);
-    setUploadProgress(15);
+  function choose(files: FileList | null) {
+    if (!files?.length || request.current) return;
+    if (files.length !== 1) { setValidation('Choose one video at a time.'); return; }
+    const selected = files[0];
+    const reason = validateVideo(selected);
+    if (reason) { setValidation(reason); return; }
+    clear();
+    setFile(selected);
+  }
 
-    const formData = new FormData();
-    formData.append('video', file);
-
+  async function analyze() {
+    if (!file || !ready || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setNotice(null); setValidation(null); setError(null); setResult(null);
+    setPhase(demo ? { state: 'processing' } : { state: 'uploading', percent: null });
     try {
-      setUploadProgress(45);
-      const response = await client.post<ResultData>(
-        '/api/detection/upload',
-        formData,
-        {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          onUploadProgress: (progressEvent) => {
-            if (progressEvent.total) {
-              const p = Math.round(
-                (progressEvent.loaded * 70) / progressEvent.total
-              );
-              setUploadProgress(Math.max(15, p));
-            }
-          },
-        }
-      );
-
-      setUploadProgress(100);
-      setLatestResult(response.data);
-      refetch();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Analysis failed';
-      alert(`Detection Error: ${msg}`);
-      throw err;
+      const analysis = await api.analyze(file, controller.signal, percent => {
+        if (controller.signal.aborted) return;
+        setPhase(demo || percent === 100 ? { state: 'processing' } : { state: 'uploading', percent });
+      });
+      if (!controller.signal.aborted) { setResult(analysis); history.reload(); }
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(errorMessage(cause));
     } finally {
-      setIsUploading(false);
-      setUploadProgress(0);
+      if (request.current === controller) request.current = null;
+      if (!controller.signal.aborted) setPhase({ state: 'idle' });
     }
-  };
+  }
 
-  const handleDelete = async (id: string) => {
-    await client.delete(`/api/detection/results/${id}`);
-    if (latestResult?.id === id) {
-      setLatestResult(null);
-    }
-    refetch();
-  };
+  function cancel() {
+    request.current?.abort();
+    request.current = null;
+    setPhase({ state: 'idle' });
+    setNotice(demo ? 'Example canceled.' : 'Request canceled. The backend may still finish if it received the clip.');
+  }
 
-  const filteredResults = useMemo(() => {
-    return results.filter((r) => {
-      const matchesClass =
-        filterClass === 'ALL' || r.dominant_class === filterClass;
-      const matchesQuery =
-        !searchQuery ||
-        r.filename.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (r.dominant_class &&
-          r.dominant_class.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchesClass && matchesQuery;
-    });
-  }, [results, filterClass, searchQuery]);
+  const selectButton = <Button variant={file ? 'secondary' : 'primary'} disabled={busy} onClick={() => input.current?.click()}>
+    <Upload size={16} aria-hidden />{file ? 'Choose another file' : 'Choose video'}
+  </Button>;
 
-  return (
-    <PageTransition>
-      <div className="space-y-8">
-        {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <Scan className="w-5 h-5 text-cyan-400" />
-              <h2 className="text-xl font-bold tracking-tight text-white font-mono">
-                AI VIDEO INFERENCE ENGINE
-              </h2>
+  return <div className="stack">
+    <PageHeader title="Video Analysis" description="Upload an authorized clip for offline classification." />
+    {!ready && !demo && <Message tone={status.data?.modelLoaded === false ? 'warning' : 'neutral'}
+      action={<Button variant="quiet" onClick={() => status.reload()}>Check status</Button>}>
+      {status.data?.modelLoaded === false ? 'The backend is online. Load a checkpoint to analyze clips.'
+        : status.loading ? 'Checking the serving model…' : 'Model availability could not be confirmed.'}
+    </Message>}
+    <div className="two-columns analysis-grid">
+      <Panel title="Input clip" description={notes}>
+        <div className="panel-content compact-stack">
+          <input type="file" className="visually-hidden" tabIndex={-1} ref={input} aria-label="Video file"
+            accept={videoExtensions.join(',')} disabled={busy} onChange={event => choose(event.target.files)} />
+          {file ? <>
+            <div className="video-preview">
+              {preview && !playbackError ? <video key={preview} src={preview} aria-label="Local clip preview" controls playsInline preload="metadata"
+                onError={() => setPlaybackError(true)} onLoadedMetadata={event => {
+                  const video = event.currentTarget;
+                  setMetadata({ duration: Number.isFinite(video.duration) ? video.duration : null,
+                    width: video.videoWidth, height: video.videoHeight });
+                }} /> : <Empty title="Local preview unavailable" icon={<FileVideo size={23} />}
+                  description="Playback depends on browser codec support." />}
             </div>
-            <p className="text-xs text-zinc-400 font-mono">
-              Upload CCTV recordings to perform deep spatio-temporal ConvLSTM
-              classification.
-            </p>
-          </div>
+            <div className="clip-file"><FileVideo size={18} aria-hidden /><div><strong>{file.name}</strong>
+              <p className="mono">{formatBytes(file.size)} · {formatClipDuration(metadata?.duration ?? null)}
+                {metadata?.width && metadata.height ? ' · ' + metadata.width + ' × ' + metadata.height : ''}</p></div>
+              <Button variant="quiet" className="icon-button" aria-label="Remove selected video" disabled={busy} onClick={clear}><XCircle size={19} aria-hidden /></Button>
+            </div>
+          </> : <div className={'dropzone' + (dragging ? ' dropzone-active' : '')}
+            onDragOver={event => { event.preventDefault(); if (!busy) setDragging(true); }}
+            onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
+            onDrop={event => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files); }}>
+            <div className="empty-icon" aria-hidden><Upload size={22} /></div>
+            <h3>Drop a video here</h3>
+            <p>MP4, AVI, MOV, MKV, WMV, FLV, WEBM · Up to 500 MB</p>
+            {selectButton}
+          </div>}
+          {validation && <Message tone="danger">{validation}</Message>}
+          {error && <Message tone="danger">{error}</Message>}
+          {notice && <Message>{notice}</Message>}
+          {file && <div className="inline">
+            <Button variant="primary" disabled={!ready || busy || !!validation} onClick={() => void analyze()}>
+              <ScanLine size={17} aria-hidden />{busy ? 'Analyzing…' : 'Analyze video'}
+            </Button>
+            {busy ? <Button onClick={cancel}>Cancel request</Button> : selectButton}
+          </div>}
+          {busy && <div className="upload-progress" role="status">
+            <span>{phase.state === 'uploading' ? 'Uploading clip' : demo ? 'Preparing fixture result' : 'Processing clip on the backend'}</span>
+            <progress aria-label="Upload and processing progress" max={100}
+              value={phase.state === 'uploading' && phase.percent !== null ? phase.percent : undefined} />
+            {phase.state === 'uploading' && phase.percent !== null && <span className="mono">{phase.percent}%</span>}
+          </div>}
         </div>
-
-        {/* Video Upload Section */}
-        <div className="p-6 rounded-3xl bg-zinc-950/60 border border-white/[0.06] backdrop-blur-xl shadow-xl">
-          <VideoUploader
-            onUpload={handleUpload}
-            isUploading={isUploading}
-            uploadProgress={uploadProgress}
-          />
+      </Panel>
+      <Panel title="Classification result" description="Clip-level prediction and analysis details.">
+        <div className="panel-content">
+          <span className="visually-hidden" role="status">{result ? 'Analysis finished. ' + analysisLabel(result) : ''}</span>
+          {result ? <AnalysisResult record={result} model={model.data?.name ?? null} demo={demo} />
+            : <Empty title={busy ? 'Analysis is running' : 'Waiting for a clip'}
+              description={busy ? 'The submitted result will appear here.' : 'Choose a clip and start an analysis to see its result.'}
+              icon={<ScanLine size={23} />} />}
         </div>
-
-        {/* Prominent Latest Result View */}
-        {latestResult && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-cyan-400" />
-              <h3 className="text-xs font-mono uppercase tracking-widest text-cyan-300 font-bold">
-                LATEST INFERENCE REPORT
-              </h3>
-            </div>
-            <ResultCard result={latestResult} onDelete={handleDelete} />
-          </div>
-        )}
-
-        {/* History & Archive Section */}
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-white/[0.06]">
-            <div>
-              <h3 className="text-base font-bold text-white font-mono tracking-wide">
-                DETECTION ARCHIVE
-              </h3>
-              <span className="text-xs text-zinc-400 font-mono">
-                {filteredResults.length} of {results.length} records matched
-              </span>
-            </div>
-
-            {/* Filter Pills & Search */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                <input
-                  type="text"
-                  placeholder="Search filename..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 rounded-xl bg-zinc-900 border border-white/10 text-xs font-mono text-white placeholder-zinc-400 focus:outline-none focus:border-cyan-500 w-44"
-                />
-              </div>
-
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-900 border border-white/5 text-xs font-mono">
-                {['ALL', 'Normal Activity', 'Fight', 'Fall', 'Intrusion'].map(
-                  (cls) => (
-                    <button
-                      key={cls}
-                      onClick={() => setFilterClass(cls)}
-                      className={`px-2.5 py-1 rounded-lg transition-all ${
-                        filterClass === cls
-                          ? 'bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/30'
-                          : 'text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      {cls}
-                    </button>
-                  )
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Results Grid */}
-          {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className="h-44 rounded-2xl bg-zinc-900/40 border border-white/[0.04] animate-pulse"
-                />
-              ))}
-            </div>
-          ) : filteredResults.length === 0 ? (
-            <EmptyState
-              icon={<Scan className="w-8 h-8 text-zinc-400" />}
-              title="No Detection Records Found"
-              description="Upload a video above to initiate ConvLSTM anomaly and violence detection."
-            />
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <AnimatePresence>
-                {filteredResults.map((res) => (
-                  <ResultCard
-                    key={res.id}
-                    result={res}
-                    onDelete={handleDelete}
-                  />
-                ))}
-              </AnimatePresence>
-            </div>
-          )}
-        </div>
-      </div>
-    </PageTransition>
-  );
+      </Panel>
+    </div>
+    <Panel title="Analysis history" description="Review previous runs and their recorded status.">
+      {history.error ? <div className="panel-content"><Message tone="danger" action={<Button onClick={() => history.reload()}>Retry</Button>}>{history.error}</Message></div>
+        : history.loading && !history.data ? <Skeleton label="Loading analysis history" />
+        : rows.length ? <><AnalysisTable rows={rows.slice(0, shown)} open={setInspected} />
+          {rows.length > shown && <div className="table-footer"><Button onClick={() => setShown(value => value + 6)}>Show more</Button></div>}</>
+        : <Empty title="No analysis history" icon={<Clapperboard size={22} />} />}
+    </Panel>
+    {inspected && deleteId === null && <Modal title="Analysis details" dismiss={() => setInspected(null)} drawer>
+      <p className="break-text">{inspected.filename ?? 'Untitled clip'}</p>
+      <AnalysisResult record={inspected} model={demo ? model.data?.name ?? null : null} demo={demo} />
+      <div className="dialog-actions"><Button variant="danger" onClick={() => { deletion.clearError(); setDeleteId(inspected.id); }}>
+        <Trash2 size={16} aria-hidden />Delete result</Button></div>
+    </Modal>}
+    {deleteId && <Confirm title="Delete analysis result" description="This removes the stored analysis record."
+      action="Delete result" busy={deletion.busy} error={deletion.error} dismiss={() => setDeleteId(null)}
+      confirm={() => void deletion.run(async signal => {
+        await api.removeResult(deleteId, signal);
+        if (!signal.aborted) {
+          if (result?.id === deleteId) setResult(null);
+          setDeleteId(null); setInspected(null); history.reload();
+        }
+      })} />}
+  </div>;
 }
-
