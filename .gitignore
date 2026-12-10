@@ -1,3 +1,4 @@
+
 venv/
 __pycache__/
 *.pyc
@@ -11,7 +12,28 @@ results/*.png
 
 src_old/
 node_modules/
-__pycache__/
-venv/
 .env
+
+# Generated test videos
+backend/uploads/*.avi
+backend/uploads/*.mp4
+
+# Generated detection results
+backend/results/*.json
+
+# Fall detection validation data and temporary diagnostics
+backend/samples/fall_validation/
+backend/diagnose_fall.py
+backend/inspect_all_falls.py
+backend/inspect_fall_frames.py
+backend/validate_fall.py
+backend/fall_validation_results.csv
+
+# Intrusion detection test videos and temporary backup
+backend/samples/WhatsApp Video 2026-12-10 at 01.43.13.mp4
+backend/samples/intrusion_test.mp4
+backend/samples/test.mp4
+backend/services/intrusion_detection_service_backup.py
+
+# Generated R3D artifacts
 /artifacts/r3d18/

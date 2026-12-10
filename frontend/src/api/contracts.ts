@@ -11,6 +11,9 @@ export interface SystemStatus {
   modelLoaded: boolean | null;
   monitoringActive: boolean | null;
   classes: string[];
+  modelMode?: string | null;
+  dummyMode?: boolean | null;
+  liveReady?: boolean | null;
 }
 
 export interface ModelInfo {
@@ -77,6 +80,14 @@ export interface FeedEvent {
   frame: number | null;
   timestamp: string | null;
   modelLoaded: boolean | null;
+  isDummy?: boolean | null;
+  modelMode?: string | null;
+  detectionStatus?: string | null;
+  confirmedAnomaly?: boolean | null;
+  consecutiveCount?: number | null;
+  consecutiveRequired?: number | null;
+  alertStatus?: string | null;
+  cameraStatus?: string | null;
 }
 
 export interface MonitorStatus {
@@ -85,6 +96,13 @@ export interface MonitorStatus {
   startedAt: string | null;
   frames: number | null;
   latest: FeedEvent | null;
+  cameraStatus?: string | null;
+  detectionStatus?: string | null;
+  alertStatus?: string | null;
+  confirmedAnomaly?: boolean | null;
+  modelMode?: string | null;
+  isDummy?: boolean | null;
+  alarmActive?: boolean | null;
 }
 
 export interface FeedHandlers {
@@ -111,5 +129,6 @@ export interface WorkspaceApi {
   monitoring(signal: AbortSignal): Promise<MonitorStatus>;
   start(source: string, signal: AbortSignal): Promise<void>;
   stop(signal: AbortSignal): Promise<void>;
+  stopAlarm?(signal: AbortSignal): Promise<void>;
   subscribe(handlers: FeedHandlers): () => void;
 }

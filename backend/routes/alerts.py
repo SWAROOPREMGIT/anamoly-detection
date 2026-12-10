@@ -3,18 +3,29 @@ Alert management routes.
 """
 
 import logging
+import os
 from typing import Optional
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, send_file
 
-from services.alert_service import (
-    acknowledge_alert,
-    delete_alert,
-    get_alert,
-    get_alert_stats,
-    get_alerts,
-)
-from utils.helpers import safe_int
+if __package__ and __package__.startswith("backend."):
+    from ..services.alert_service import (
+        acknowledge_alert,
+        delete_alert,
+        get_alert,
+        get_alert_stats,
+        get_alerts,
+    )
+    from ..utils.helpers import safe_int
+else:
+    from services.alert_service import (
+        acknowledge_alert,
+        delete_alert,
+        get_alert,
+        get_alert_stats,
+        get_alerts,
+    )
+    from utils.helpers import safe_int
 
 logger = logging.getLogger(__name__)
 
@@ -71,3 +82,15 @@ def alert_statistics():
     """Return aggregate alert statistics."""
     stats = get_alert_stats()
     return jsonify(stats), 200
+
+
+@alerts_bp.route("/<alert_id>/clip", methods=["GET"])
+def get_alert_clip(alert_id: str):
+    """Stream or download the saved event video clip associated with an alert."""
+    alert = get_alert(alert_id)
+    if alert is None:
+        return jsonify({"error": "Alert not found."}), 404
+    clip_path = alert.get("clip_path")
+    if not clip_path or not os.path.isfile(clip_path):
+        return jsonify({"error": "Saved video clip is not available for this alert."}), 404
+    return send_file(clip_path, as_attachment=False)
