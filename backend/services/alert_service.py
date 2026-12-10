@@ -62,9 +62,10 @@ def _save_alerts(alerts: List[Dict]) -> None:
 def generate_alert(
     detection_id: str,
     detection_class: str,
-    confidence: float,
+    confidence: Optional[float],
     filename: str,
     *,
+    event_timestamp_seconds: Optional[float] = None,
     event_id: Optional[str] = None,
     camera_id: Optional[str] = None,
     source: Optional[str] = None,
@@ -84,7 +85,11 @@ def generate_alert(
     """
     resolved_id = event_id or str(uuid.uuid4())
     resolved_camera = camera_id or source or filename
-    resolved_threshold = float(threshold if threshold is not None else Config.CONFIDENCE_THRESHOLD)
+    resolved_threshold = (
+        float(threshold if threshold is not None else Config.CONFIDENCE_THRESHOLD)
+        if confidence is not None or threshold is not None
+        else None
+    )
 
     alert: Dict[str, Any] = {
         "id": resolved_id,
@@ -93,8 +98,12 @@ def generate_alert(
         "type": detection_class,
         "anomaly_type": detection_class,
         "severity": Config.SEVERITY_MAP.get(detection_class, "low"),
-        "confidence": round(float(confidence), 4),
-        "threshold": round(resolved_threshold, 4),
+        "confidence": round(float(confidence), 4) if confidence is not None else None,
+        "threshold": round(resolved_threshold, 4) if resolved_threshold is not None else None,
+        "event_timestamp_seconds": (
+            round(float(event_timestamp_seconds), 2)
+            if event_timestamp_seconds is not None else None
+        ),
         "consecutive_clips": int(consecutive_clips) if consecutive_clips is not None else 1,
         "camera_id": resolved_camera,
         "source": source or resolved_camera,
@@ -103,7 +112,11 @@ def generate_alert(
         "notification_status": notification_status or {},
         "clip_path": clip_path,
         "clip_status": clip_status or ("recording" if clip_path else "none"),
-        "message": f"{detection_class} detected with {confidence:.1%} confidence in {resolved_camera}",
+        "message": (
+            f"{detection_class} detected with {confidence:.1%} confidence in {resolved_camera}"
+            if confidence is not None
+            else f"{detection_class} detected by experimental pose analysis in {resolved_camera}"
+        ),
         "acknowledged": False,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }

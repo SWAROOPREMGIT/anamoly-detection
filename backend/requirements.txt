@@ -1,7 +1,13 @@
-flask
-flask-cors
-tensorflow
-opencv-python-headless
-numpy
-Pillow
-werkzeug
+flask>=3.0.0
+flask-cors>=4.0.0
+numpy>=1.26.0
+opencv-python-headless>=4.10.0
+Pillow>=10.0.0
+werkzeug>=3.0.0
+requests>=2.31.0
+python-dotenv>=1.0.0
+torch>=2.2.0
+torchvision>=0.17.0
+mediapipe>=0.10.30
+# Optional: only required for ConvLSTM .h5 model loading/training (TensorFlow supports Python <=3.12)
+tensorflow>=2.15.0; python_version < "3.13"

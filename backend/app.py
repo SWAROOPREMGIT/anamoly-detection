@@ -12,6 +12,7 @@ from flask_cors import CORS
 
 if __package__ == "backend":
     from .config import Config
+    from .models import two_stream_model
     from .models.model_utils import is_model_loaded, load_model
     from .routes.alerts import alerts_bp
     from .routes.analytics import analytics_bp
@@ -20,6 +21,7 @@ if __package__ == "backend":
     from .routes.live import _monitor, live_bp
 else:
     from config import Config
+    import models.two_stream_model as two_stream_model
     from models.model_utils import is_model_loaded, load_model
     from routes.alerts import alerts_bp
     from routes.analytics import analytics_bp
@@ -78,6 +80,16 @@ def create_app() -> Flask:
     except Exception as exc:
         logger.warning("Could not initialize model at startup: %s", exc)
 
+    # Load PyTorch Two-Stream models (gracefully handles absence of weights)
+    logger.info("Initializing Two-Stream PyTorch models...")
+    try:
+        two_stream_status = two_stream_model.load_two_stream_models(
+            Config.TWO_STREAM_MODELS_DIR
+        )
+        logger.info("Two-Stream models initialized: %s", two_stream_status)
+    except Exception as exc:
+        logger.warning("Could not initialize Two-Stream models: %s", exc)
+
     # ---------------------------------------------------------------- #
     # System endpoints
     # ---------------------------------------------------------------- #
@@ -95,12 +107,20 @@ def create_app() -> Flask:
     @app.route("/api/system/status", methods=["GET"])
     def system_status():
         """High-level system status endpoint."""
+        convlstm_loaded = is_model_loaded()
+        two_stream_loaded = (
+            two_stream_model.RGB_MODEL is not None
+            and two_stream_model.FLOW_MODEL is not None
+        )
+        any_trained_loaded = convlstm_loaded or two_stream_loaded
         return jsonify({
             "status": "online",
-            "model_loaded": is_model_loaded(),
+            "model_loaded": any_trained_loaded,
+            "convlstm_loaded": convlstm_loaded,
+            "two_stream_loaded": two_stream_loaded,
             "model_mode": Config.MODEL_MODE,
             "dummy_mode": Config.MODEL_MODE == "dummy",
-            "live_ready": is_model_loaded() or Config.MODEL_MODE == "dummy",
+            "live_ready": any_trained_loaded or Config.MODEL_MODE == "dummy",
             "monitoring_active": _monitor.active,
             "classes_supported": Config.CLASS_LABELS,
             "timestamp": datetime.now(timezone.utc).isoformat(),

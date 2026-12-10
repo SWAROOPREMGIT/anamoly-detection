@@ -15,11 +15,20 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from config import Config
-from models.model_utils import is_model_loaded, predict
-from services.alert_service import generate_alert
-from services.video_processor import process_video
-
+if __package__ and __package__.startswith("backend."):
+    from ..config import Config
+    from ..models.model_utils import is_model_loaded, predict
+    from ..models import two_stream_model
+    from .alert_service import generate_alert
+    from .video_processor import process_video
+    from .two_stream_processor import preprocess_rgb_video, preprocess_flow_video
+else:
+    from config import Config
+    from models.model_utils import is_model_loaded, predict
+    import models.two_stream_model as two_stream_model
+    from services.alert_service import generate_alert
+    from services.video_processor import process_video
+    from services.two_stream_processor import preprocess_rgb_video, preprocess_flow_video
 logger = logging.getLogger(__name__)
 
 
@@ -136,6 +145,130 @@ def run_detection(video_path: str, filename: str) -> Dict[str, Any]:
             "id": detection_id,
             "filename": filename,
             "status": "failed",
+            "error": str(exc),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "duration": round(time.time() - start_time, 3),
+        }
+        _save_result(error_result)
+        return error_result
+
+
+
+
+def run_two_stream_detection(video_path: str, filename: str) -> Dict[str, Any]:
+    """Run trained RGB + optical-flow Fight/NonFight video inference."""
+    detection_id = str(uuid.uuid4())
+    start_time = time.time()
+
+    try:
+        # Load weights on demand if application startup has not loaded them.
+        if two_stream_model.RGB_MODEL is None or two_stream_model.FLOW_MODEL is None:
+            models_dir = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                "models",
+            )
+            two_stream_model.load_two_stream_models(models_dir)
+
+        config = two_stream_model.MODEL_CONFIG
+        if not config:
+            raise RuntimeError("Two-Stream model configuration is unavailable.")
+
+        classes = list(config.get("classes", []))
+        if len(classes) != 2 or "Fight" not in classes:
+            raise ValueError(
+                f"Unexpected Two-Stream classes: {classes}. Expected NonFight and Fight."
+            )
+
+        rgb_tensor = preprocess_rgb_video(video_path)
+        flow_tensor = preprocess_flow_video(video_path)
+
+        probabilities = two_stream_model.predict_two_stream(
+            rgb_tensor, flow_tensor
+        )
+        probabilities = probabilities.mean(dim=0).cpu().numpy()
+
+        if len(probabilities) != len(classes):
+            raise ValueError("Model output count does not match configured classes.")
+
+        all_probabilities = {
+            label: round(float(probabilities[index]), 4)
+            for index, label in enumerate(classes)
+        }
+
+        dominant_class = max(all_probabilities, key=all_probabilities.get)
+        dominant_confidence = all_probabilities[dominant_class]
+
+        predictions_summary = [
+            {"class": label, "confidence": confidence}
+            for label, confidence in sorted(
+                all_probabilities.items(),
+                key=lambda item: item[1],
+                reverse=True,
+            )
+        ]
+
+        elapsed = round(time.time() - start_time, 3)
+        model_loaded = (
+            two_stream_model.RGB_MODEL is not None
+            and two_stream_model.FLOW_MODEL is not None
+        )
+
+        result = {
+            "id": detection_id,
+            "filename": filename,
+            "status": "completed",
+            "model": "Two-Stream PyTorch",
+            "model_loaded": model_loaded,
+            "experimental_preprocessing": True,
+            "dominant_class": dominant_class,
+            "dominant_confidence": dominant_confidence,
+            "predictions": predictions_summary,
+            "all_probabilities": all_probabilities,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "duration": elapsed,
+            "frames_analyzed": 18,
+            "sequences_analyzed": 3,
+        }
+
+        if (
+            dominant_class == "Fight"
+            and dominant_confidence > Config.CONFIDENCE_THRESHOLD
+        ):
+            alert = generate_alert(
+                detection_id=detection_id,
+                detection_class="Fight",
+                confidence=dominant_confidence,
+                filename=filename,
+            )
+            result["alert_id"] = alert["id"]
+
+        _save_result(result)
+
+        logger.info(
+            "Two-Stream detection %s completed in %.2fs: %s (%.4f)",
+            detection_id,
+            elapsed,
+            dominant_class,
+            dominant_confidence,
+        )
+        return result
+
+    except Exception as exc:
+        logger.error(
+            "Two-Stream detection failed for %s: %s",
+            filename,
+            exc,
+            exc_info=True,
+        )
+        error_result = {
+            "id": detection_id,
+            "filename": filename,
+            "status": "failed",
+            "model": "Two-Stream PyTorch",
+            "model_loaded": (
+                two_stream_model.RGB_MODEL is not None
+                and two_stream_model.FLOW_MODEL is not None
+            ),
             "error": str(exc),
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "duration": round(time.time() - start_time, 3),

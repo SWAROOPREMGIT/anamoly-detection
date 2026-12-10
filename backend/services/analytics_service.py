@@ -12,9 +12,14 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-from config import Config
-from models.model_utils import get_model_info, is_model_loaded
-from services.alert_service import get_alert_stats
+if __package__ and __package__.startswith("backend."):
+    from ..config import Config
+    from ..models.model_utils import get_model_info, is_model_loaded
+    from .alert_service import get_alert_stats
+else:
+    from config import Config
+    from models.model_utils import get_model_info, is_model_loaded
+    from services.alert_service import get_alert_stats
 
 logger = logging.getLogger(__name__)
 

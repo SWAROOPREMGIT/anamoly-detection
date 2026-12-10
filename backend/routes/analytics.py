@@ -6,12 +6,20 @@ import logging
 
 from flask import Blueprint, jsonify
 
-from services.analytics_service import (
-    get_model_analytics,
-    get_performance,
-    get_summary,
-    get_timeline,
-)
+if __package__ and __package__.startswith("backend."):
+    from ..services.analytics_service import (
+        get_model_analytics,
+        get_performance,
+        get_summary,
+        get_timeline,
+    )
+else:
+    from services.analytics_service import (
+        get_model_analytics,
+        get_performance,
+        get_summary,
+        get_timeline,
+    )
 
 logger = logging.getLogger(__name__)
 

@@ -66,6 +66,31 @@ class Config:
     CONSECUTIVE_CLIPS_REQUIRED: int = int(os.environ.get("CONSECUTIVE_CLIPS_REQUIRED", "3"))
     ALERT_COOLDOWN_SECONDS: float = float(os.environ.get("ALERT_COOLDOWN_SECONDS", "60.0"))
     ANOMALY_CLASSES: list = ["Fight", "Fall", "Intrusion"]
+
+    INTRUSION_ZONE: tuple = tuple(
+        float(value.strip())
+        for value in os.environ.get(
+            "INTRUSION_ZONE", "0.35,0.25,0.65,0.95"
+        ).split(",")
+    )
+    if len(INTRUSION_ZONE) != 4:
+        raise ValueError("INTRUSION_ZONE must contain four coordinates.")
+
+    INTRUSION_POSE_CONFIDENCE: float = float(
+        os.environ.get("INTRUSION_POSE_CONFIDENCE", "0.5")
+    )
+    FALL_TORSO_ANGLE_THRESHOLD: float = float(
+        os.environ.get("FALL_TORSO_ANGLE_THRESHOLD", "55.0")
+    )
+    FALL_HIP_MOVEMENT_THRESHOLD: float = float(
+        os.environ.get("FALL_HIP_MOVEMENT_THRESHOLD", "0.08")
+    )
+    FALL_POSE_CONFIDENCE: float = float(
+        os.environ.get("FALL_POSE_CONFIDENCE", "0.5")
+    )
+    FALL_PERSISTENCE_FRAMES: int = int(
+        os.environ.get("FALL_PERSISTENCE_FRAMES", "3")
+    )
     SEVERITY_MAP: dict = {
         "Fight": "high",
         "Intrusion": "high",

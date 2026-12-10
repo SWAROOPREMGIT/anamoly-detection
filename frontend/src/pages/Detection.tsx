@@ -5,7 +5,7 @@ import { errorMessage, useAction, useQuery } from '../hooks/useQuery';
 import { Confirm, Button, Details, Empty, Message, Modal, PageHeader, Panel, Skeleton } from '../components/ui';
 import { AnalysisTable, analysisLabel } from '../components/AnalysisTable';
 import { isModelResult } from '../api/adapters';
-import type { Analysis } from '../api/contracts';
+import type { Analysis, PoseAnalysis } from '../api/contracts';
 import { validateVideo, videoExtensions } from '../features/videoUpload';
 import { classTone, formatBytes, formatClipDuration, formatNumber, formatScore, formatSeconds, formatTime,
   orderedResults, unavailable } from '../utils/formatters';
@@ -67,12 +67,15 @@ export default function Detection() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [result, setResult] = useState<Analysis | null>(null);
+  const [poseResult, setPoseResult] = useState<PoseAnalysis | null>(null);
+  const [mode, setMode] = useState<'auto' | 'two_stream' | 'convlstm' | 'fall' | 'intrusion'>('auto');
   const [inspected, setInspected] = useState<Analysis | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [shown, setShown] = useState(6);
   const deletion = useAction();
   const busy = phase.state !== 'idle';
-  const ready = status.data?.modelLoaded === true && (demo || !!health.data);
+  const isPoseMode = mode === 'fall' || mode === 'intrusion';
+  const ready = isPoseMode ? (!demo && !!health.data) : (status.data?.modelLoaded === true && (demo || !!health.data));
   const rows = orderedResults(history.data ?? []);
   const notes = demo ? 'The fixture returns an example without uploading the clip.' : 'Your clip stays on this device until you click Analyze video.';
 
@@ -85,7 +88,7 @@ export default function Detection() {
   useEffect(() => () => request.current?.abort(), []);
 
   function clear() {
-    setFile(null); setMetadata(null); setPlaybackError(false); setResult(null);
+    setFile(null); setMetadata(null); setPlaybackError(false); setResult(null); setPoseResult(null);
     setError(null); setNotice(null); setValidation(null);
     if (input.current) input.current.value = '';
   }
@@ -104,14 +107,21 @@ export default function Detection() {
     if (!file || !ready || request.current) return;
     const controller = new AbortController();
     request.current = controller;
-    setNotice(null); setValidation(null); setError(null); setResult(null);
+    setNotice(null); setValidation(null); setError(null); setResult(null); setPoseResult(null);
     setPhase(demo ? { state: 'processing' } : { state: 'uploading', percent: null });
     try {
-      const analysis = await api.analyze(file, controller.signal, percent => {
+      const updateProgress = (percent: number | null) => {
         if (controller.signal.aborted) return;
         setPhase(demo || percent === 100 ? { state: 'processing' } : { state: 'uploading', percent });
-      });
-      if (!controller.signal.aborted) { setResult(analysis); history.reload(); }
+      };
+      if (isPoseMode && api.analyzePose) {
+        const pose = await api.analyzePose(file, mode, controller.signal, updateProgress);
+        if (!controller.signal.aborted) setPoseResult(pose);
+      } else {
+        const uploadMode = mode === 'two_stream' || mode === 'convlstm' ? mode : undefined;
+        const analysis = await api.analyze(file, controller.signal, updateProgress, uploadMode);
+        if (!controller.signal.aborted) { setResult(analysis); history.reload(); }
+      }
     } catch (cause) {
       if (!controller.signal.aborted) setError(errorMessage(cause));
     } finally {
@@ -167,6 +177,20 @@ export default function Detection() {
             <p>MP4, AVI, MOV, MKV, WMV, FLV, WEBM · Up to 500 MB</p>
             {selectButton}
           </div>}
+          {file && !demo && <label className="field"><span>Analysis mode</span>
+            <select value={mode} disabled={busy} onChange={event => {
+              const value = event.target.value;
+              if (value === 'auto' || value === 'two_stream' || value === 'convlstm' || value === 'fall' || value === 'intrusion') {
+                setMode(value);
+              }
+            }}>
+              <option value="auto">Default (Serving model)</option>
+              <option value="two_stream">Two-Stream PyTorch (Fight / NonFight)</option>
+              <option value="convlstm">ConvLSTM (4-class)</option>
+              <option value="fall">Experimental Fall (MediaPipe Pose)</option>
+              <option value="intrusion">Experimental Intrusion (MediaPipe Pose)</option>
+            </select>
+          </label>}
           {validation && <Message tone="danger">{validation}</Message>}
           {error && <Message tone="danger">{error}</Message>}
           {notice && <Message>{notice}</Message>}
@@ -186,8 +210,22 @@ export default function Detection() {
       </Panel>
       <Panel title="Classification result" description="Clip-level prediction and analysis details.">
         <div className="panel-content">
-          <span className="visually-hidden" role="status">{result ? 'Analysis finished. ' + analysisLabel(result) : ''}</span>
+          <span className="visually-hidden" role="status">{result ? 'Analysis finished. ' + analysisLabel(result) : poseResult ? 'Analysis finished. ' + poseResult.detectionType : ''}</span>
           {result ? <AnalysisResult record={result} model={model.data?.name ?? null} demo={demo} />
+            : poseResult ? <div className="result-content">
+              <div className="result-summary">
+                <div><span className="result-label">Experimental pose analysis</span>
+                  <h3>{poseResult.detected ? `${poseResult.detectionType} detected` : `No ${poseResult.detectionType.toLowerCase()} detected`}</h3></div>
+              </div>
+              <Message tone="warning">Experimental prototype ({poseResult.model ?? 'MediaPipe PoseLandmarker Lite'}). Not a validated safety-critical detector; no synthetic confidence score is reported.</Message>
+              <Details items={[
+                { label: 'Method', value: poseResult.method ?? unavailable },
+                { label: 'Frames analyzed', value: formatNumber(poseResult.framesAnalyzed), mono: true },
+                { label: 'Events flagged', value: formatNumber(poseResult.events.length), mono: true },
+                { label: 'Alerts recorded', value: formatNumber(poseResult.alertsCount), mono: true },
+                { label: 'Event timestamps', value: poseResult.events.length ? poseResult.events.map(e => e.timestampSeconds !== null ? `${e.timestampSeconds}s` : '—').join(', ') : 'None', mono: true },
+              ]} />
+            </div>
             : <Empty title={busy ? 'Analysis is running' : 'Waiting for a clip'}
               description={busy ? 'The submitted result will appear here.' : 'Choose a clip and start an analysis to see its result.'}
               icon={<ScanLine size={23} />} />}

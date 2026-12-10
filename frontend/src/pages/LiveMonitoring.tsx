@@ -76,7 +76,7 @@ export default function LiveMonitoring() {
   const detectionStatus = latest?.detectionStatus ?? monitor.data?.detectionStatus ?? (active ? 'monitoring' : 'idle');
   const alertStatus = latest?.alertStatus ?? monitor.data?.alertStatus ?? 'idle';
   const confirmedAnomaly = latest?.confirmedAnomaly ?? monitor.data?.confirmedAnomaly ?? false;
-  const alarmActive = monitor.data?.alarmActive === true;
+  const alarmActive = latest?.alarmActive ?? monitor.data?.alarmActive === true;
   const openSession = (start: boolean) => void action.run(async signal => {
     if (start && selected) await api.start(selected, signal);
     else if (!start) await api.stop(signal);
@@ -150,7 +150,8 @@ export default function LiveMonitoring() {
     </div>
     {live && <Panel title="Live camera feed" action={<Status tone={cameraStatus === 'connected' ? 'success' : cameraStatus === 'reconnecting' ? 'warning' : 'neutral'}>{cameraStatus}</Status>}>
       <div className="panel-content compact-stack">
-        {!streamUnavailable ? <img className="live-preview" src={apiOrigin + '/api/live/video_feed'}
+        {!streamUnavailable ? <img key={monitor.data?.startedAt ?? 'live'} className="live-preview"
+          src={apiOrigin + '/api/live/video_feed' + (monitor.data?.startedAt ? '?session=' + encodeURIComponent(monitor.data.startedAt) : '')}
           alt="Live camera feed with detection overlay" onError={() => setStreamUnavailable(true)} />
           : <Message tone="neutral">Live video stream is awaiting frames from the backend camera.</Message>}
       </div>

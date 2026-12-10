@@ -6,6 +6,9 @@ data/*
 results/*.png
 *.pt
 *.pth
+!backend/models/rgb_model.pth
+!backend/models/flow_model.pth
+!backend/models/model_config.pth
 *.npy
 .ipynb_checkpoints/
 

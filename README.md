@@ -44,7 +44,16 @@ Shapes: RGB `(3, 16, 112, 112)`, flow `(2, 16, 112, 112)`, label 1 = Fight, 0 = 
 
 ---
 
-# Real-Time Anomaly Detection and Alert Module (Abhishek)
+# AnomalyGuard AI — Integrated Backend & Real-Time Anomaly Detection
+
+## Overview & Features
+
+AnomalyGuard AI combines:
+1. **Real-Time Camera Monitoring & Alerting (`abhishek-realtime-alerts`)**: Dedicated threaded USB/RTSP camera capture, bounded backpressure frame buffer, 16-frame/8-shift sliding window, deterministic Dummy mode + model adapters, consecutive-clip confidence validation, per-incident cooldown, pre/post-event MP4/AVI recording, persistent event logs, and Email/SMS/audible notifications.
+2. **Two-Stream Fight/NonFight Upload Detection (`prem`)**: Pre-trained RGB + Farneback Optical Flow ResNet-18 late-fusion classifier (`backend/models/rgb_model.pth`, `flow_model.pth`, `model_config.pth`).
+3. **Experimental Pose-Based Fall & Intrusion Prototypes (`prem`)**: MediaPipe PoseLandmarker Lite (`backend/models/pose_landmarker_lite.task`) heuristic prototypes for torso-angle/hip-drop fall detection and normalized restricted-zone intrusion detection. *(Experimental prototypes only — not validated safety-critical detectors.)*
+4. **Offline R3D-18 Training & Evaluation (`abhijith/3d-cnn`)**: PyTorch 3D ResNet-18 training, evaluation, and checkpoint verification (`backend/train_r3d.py`, `backend/r3d_inference.py`).
+5. **React + Vite Dashboard (`frontend/`)**: Live monitoring overlay, video upload analysis, event log review/acknowledgement, camera source management, and model laboratory.
 
 ## Architecture
 
@@ -77,22 +86,30 @@ Alert Cooldown Manager (per camera_id + anomaly_type)
 
 ## Setup Instructions
 
-1. **Install backend dependencies**:
-   ```bash
-   pip install -r backend/requirements.txt
-   pip install -r requirements-r3d.txt
-   ```
-   *(If TensorFlow is not installed, `dummy`, `r3d18`, and `two_stream` modes still run via PyTorch + OpenCV.)*
+- **Requirements**: Python 3.10+ (tested on Python 3.14; TensorFlow `.h5` support requires Python <=3.12), Node.js 18+ (tested on v20.20.2) & npm 10+.
+- **Install backend dependencies**:
+  ```bash
+  pip install -r backend/requirements.txt
+  pip install -r requirements-r3d.txt
+  ```
+  *(OpenCV uses `opencv-python-headless` across requirements files to avoid conflicting OpenCV wheels. `mediapipe` installs `opencv-contrib-python` automatically.)*
+- **Install frontend dependencies**:
+  ```bash
+  cd frontend
+  npm install
+  ```
 
-2. **Configure environment variables** (never hardcode credentials or camera URLs):
+## Environment Variable Configuration
+
+Never hardcode credentials, API keys, or RTSP passwords in source files. Configure via environment variables or `backend/.env`:
 
 | Variable | Default | Description |
 |---|---|---|
-| `MODEL_MODE` | `dummy` | Active inference adapter: `dummy`, `convlstm`, `r3d18`, or `two_stream` |
+| `MODEL_MODE` | `dummy` | Active live inference adapter: `dummy`, `convlstm`, `r3d18`, or `two_stream` |
 | `DUMMY_SCENARIO` | `normal` | Deterministic scenario for `dummy` mode (`normal`, `positive_sequence`, `negative_sequence`, `interrupted_sequence`, `interrupted_then_confirmed`, `alternating`, `low_confidence_anomaly`, `scripted`) |
 | `MODEL_PATH` | `backend/models/convlstm_model.h5` | Path to trained ConvLSTM `.h5` checkpoint |
 | `R3D_CHECKPOINT_PATH` | `backend/models/r3d18_best.pt` | Path to Abhijith's R3D-18 `.pt` checkpoint |
-| `TWO_STREAM_MODELS_DIR` | `backend/models` | Directory containing Premswaroop's `rgb_model.pth`, `flow_model.pth`, `model_config.pth` |
+| `TWO_STREAM_MODELS_DIR` | `backend/models` | Directory containing `rgb_model.pth`, `flow_model.pth`, `model_config.pth` |
 | `MODEL_DEVICE` | `auto` | Inference device (`auto`, `cpu`, `cuda`, `mps`) |
 | `SEQUENCE_LENGTH` | `16` | Frames per sliding-window clip |
 | `SLIDING_WINDOW_SHIFT` | `8` | Frame step between consecutive clips (overlap = `SEQUENCE_LENGTH - SLIDING_WINDOW_SHIFT`) |
@@ -103,6 +120,12 @@ Alert Cooldown Manager (per camera_id + anomaly_type)
 | `CONFIDENCE_THRESHOLD` | `0.80` | Minimum anomaly confidence score per clip |
 | `CONSECUTIVE_CLIPS_REQUIRED` | `3` | Consecutive qualifying clips required to confirm an alert |
 | `ALERT_COOLDOWN_SECONDS` | `60.0` | Cooldown per `(camera_id, anomaly_type)` incident |
+| `INTRUSION_ZONE` | `0.35,0.25,0.65,0.95` | Normalized `[x_min,y_min,x_max,y_max]` restricted zone for experimental intrusion detection |
+| `INTRUSION_POSE_CONFIDENCE` | `0.5` | MediaPipe pose detection threshold for intrusion detection |
+| `FALL_TORSO_ANGLE_THRESHOLD` | `55.0` | Torso tilt threshold in degrees for experimental fall detection |
+| `FALL_HIP_MOVEMENT_THRESHOLD` | `0.08` | Normalized vertical hip-drop threshold for experimental fall detection |
+| `FALL_POSE_CONFIDENCE` | `0.5` | MediaPipe pose detection/presence threshold for fall detection |
+| `FALL_PERSISTENCE_FRAMES` | `3` | Consecutive sampled frames required to flag an experimental fall |
 | `EVENTS_FOLDER` | `backend/results/events` | Directory for saved pre/post-event video clips |
 | `PRE_EVENT_SECONDS` | `3.0` | Pre-incident buffered footage duration |
 | `POST_EVENT_SECONDS` | `5.0` | Post-incident recording duration |
@@ -123,38 +146,59 @@ Alert Cooldown Manager (per camera_id + anomaly_type)
 | `ALARM_FREQUENCY_HZ` | `880` | Tone frequency in Hz |
 | `ALARM_DURATION_SECONDS` | `1.5` | Alarm tone duration in seconds |
 
-## Starting Live Monitoring
+## Starting Backend & Frontend
 
 1. **Start the Flask backend** (from `backend/`):
    ```bash
    cd backend
    python app.py
    ```
+   Two-Stream weights (`rgb_model.pth`, `flow_model.pth`, `model_config.pth`) load automatically at startup when present.
 2. **Start the React frontend** (from `frontend/`):
    ```bash
    cd frontend
-   npm install
    npm run dev
    ```
-3. **Or control live monitoring via REST API**:
-   - **USB Webcam** (`source: "0"` or `"1"`):
-     ```bash
-     curl -X POST http://localhost:5000/api/live/start \
-       -H "Content-Type: application/json" \
-       -d '{"source": "0", "camera_id": "usb-cam-0"}'
-     ```
-   - **RTSP Camera Stream** (`source: "rtsp://..."`):
-     ```bash
-     curl -X POST http://localhost:5000/api/live/start \
-       -H "Content-Type: application/json" \
-       -d '{"source": "rtsp://username:password@camera-ip:554/stream1", "camera_id": "lobby-rtsp"}'
-     ```
-   - **Check status / Stop monitoring / Silence alarm**:
-     - `GET /api/live/status`
-     - `GET /api/live/feed` (SSE prediction stream)
-     - `GET /api/live/video_feed` (MJPEG live feed with overlay)
-     - `POST /api/live/stop`
-     - `POST /api/live/alarm/stop`
+
+## Camera, Upload & Experimental Pose API Examples
+
+- **Live Monitoring — USB Webcam (`source: "0"`)**:
+  ```bash
+  curl -X POST http://localhost:5000/api/live/start \
+    -H "Content-Type: application/json" \
+    -d '{"source": "0", "camera_id": "usb-cam-0"}'
+  ```
+- **Live Monitoring — RTSP Stream (`source: "rtsp://..."`)**:
+  ```bash
+  curl -X POST http://localhost:5000/api/live/start \
+    -H "Content-Type: application/json" \
+    -d '{"source": "rtsp://username:password@camera-ip:554/stream1", "camera_id": "lobby-rtsp"}'
+  ```
+- **Live Status, SSE, MJPEG, Stop & Alarm Reset**:
+  - `GET /api/live/status`
+  - `GET /api/live/feed` (SSE prediction stream)
+  - `GET /api/live/video_feed` (MJPEG live stream with detection overlay)
+  - `GET /api/live/snapshot` (single JPEG frame while active)
+  - `POST /api/live/stop`
+  - `POST /api/live/alarm/stop`
+- **Two-Stream Upload Detection (`NonFight` / `Fight`)**:
+  ```bash
+  curl -X POST http://localhost:5000/api/detection/upload \
+    -F "video=@sample.mp4" \
+    -F "model_mode=two_stream"
+  ```
+- **Experimental Fall Detection (MediaPipe Pose Prototype)**:
+  ```bash
+  curl -X POST http://localhost:5000/api/detection/fall \
+    -F "video=@sample.mp4"
+  ```
+- **Experimental Intrusion Detection (MediaPipe Pose Prototype)**:
+  ```bash
+  curl -X POST http://localhost:5000/api/detection/intrusion \
+    -F "video=@sample.mp4"
+  ```
+- **Alerts & Saved Event Clips**:
+  - `GET /api/alerts/`, `GET /api/alerts/stats`, `PUT /api/alerts/<id>/acknowledge`, `DELETE /api/alerts/<id>`, `GET /api/alerts/<id>/clip`
 
 ## Switching Between Dummy and Trained Models
 
@@ -162,6 +206,11 @@ Alert Cooldown Manager (per camera_id + anomaly_type)
   ```bash
   set MODEL_MODE=dummy
   set DUMMY_SCENARIO=interrupted_then_confirmed
+  ```
+- **Two-Stream ResNet18 (`NonFight`/`Fight`, weights included in `backend/models/`)**:
+  ```bash
+  set MODEL_MODE=two_stream
+  set TWO_STREAM_MODELS_DIR=backend/models
   ```
 - **ConvLSTM (4-class, `(batch, 16, 64, 64, 3)`)**:
   ```bash
@@ -173,21 +222,41 @@ Alert Cooldown Manager (per camera_id + anomaly_type)
   set MODEL_MODE=r3d18
   set R3D_CHECKPOINT_PATH=backend/models/r3d18_best.pt
   ```
-- **Premswaroop's Two-Stream ResNet18 (2-class RGB + Farneback optical flow)**:
-  Place `rgb_model.pth`, `flow_model.pth`, and `model_config.pth` inside `TWO_STREAM_MODELS_DIR` and set:
-  ```bash
-  set MODEL_MODE=two_stream
-  set TWO_STREAM_MODELS_DIR=backend/models
-  ```
+
+## How Notifications Work
+
+When an anomaly exceeds `CONFIDENCE_THRESHOLD` for `CONSECUTIVE_CLIPS_REQUIRED` consecutive clips and passes the per-`(camera_id, anomaly_type)` `ALERT_COOLDOWN_SECONDS` window:
+1. **Email (`EmailNotifier`)**: Connects to `SMTP_HOST:SMTP_PORT` (STARTTLS or SSL) using `SMTP_USERNAME` / `SMTP_PASSWORD` and sends incident metadata from `ALERT_EMAIL_FROM` to `ALERT_EMAIL_TO`.
+2. **SMS (`SMSNotifier`)**: Sends a JSON POST with Bearer `SMS_API_KEY` to `SMS_GATEWAY_URL` from `SMS_FROM_NUMBER` to `SMS_TO_NUMBER`.
+3. **Audible Alarm (`AudibleAlarmNotifier`)**: Plays a non-overlapping local tone on a background thread (`winsound.Beep` on Windows or `sounddevice` elsewhere) when `ALARM_ENABLED=true`, and can be silenced via `POST /api/live/alarm/stop`.
+4. **Fault Isolation & Test Mode**: Each channel runs inside its own error boundary so an SMTP or SMS failure never blocks event clip recording or `backend/results/alerts.json` persistence. Set `NOTIFICATION_TEST_MODE=true` to mock all channels without external network calls or audio playback.
 
 ## Running Automated Tests
 
-All tests mock camera hardware, SMTP servers, HTTP SMS gateways, and audio backends:
+All backend tests mock camera hardware, SMTP servers, HTTP SMS gateways, and audio backends:
 ```bash
 python -m pytest tests/test_realtime_pipeline.py -v
-```
-To run the full Python test suite (including R3D-18 tests):
-```bash
+python -m pytest tests/test_detection_and_pose.py -v
 python -m pytest tests -v
 ```
+Frontend verification:
+```bash
+cd frontend
+npm run typecheck
+npm run build
+npx playwright test tests/adapters.spec.ts
+# For full browser E2E tests (requires Chromium):
+npx playwright install
+npm test
+```
 
+## Known Limitations & Hardware / External Requirements
+
+- **Experimental Pose Prototypes**: Fall and intrusion endpoints use rule-based MediaPipe PoseLandmarker Lite heuristics (`experimental: true`, `confidence: null` in alerts) and have **not** been validated on real-world clinical/security datasets.
+- **Physical Camera Hardware**: Live USB webcam (`source: "0"`) and RTSP IP camera streaming (`source: "rtsp://..."`) require reachable camera hardware; automated tests verify capture, reconnection, and buffering against a mocked `VideoCapture`.
+- **Optional Model Checkpoints**:
+  - `two_stream` weights (`rgb_model.pth`, `flow_model.pth`, `model_config.pth`) and `pose_landmarker_lite.task` are present in `backend/models/`.
+  - `convlstm` requires TensorFlow (Python <=3.12) and a trained `.h5` checkpoint at `MODEL_PATH` (not included in repo).
+  - `r3d18` requires a trained `.pt` checkpoint at `R3D_CHECKPOINT_PATH` (`backend/models/r3d18_best.pt`) generated by `backend/train_r3d.py` (not included in repo).
+- **External Notification Credentials**: Real SMTP email and SMS gateway delivery require valid provider credentials via environment variables.
+- **Playwright Browser Binaries**: End-to-end browser specs (`frontend/tests/workspace.spec.ts`) require `npx playwright install` to download Chromium before running.
