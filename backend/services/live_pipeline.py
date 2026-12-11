@@ -112,10 +112,15 @@ class LivePipeline:
             if self.active:
                 return False
 
-            chosen_adapter = adapter or self._adapter or create_model_adapter(
-                mode=model_mode,
-                dummy_scenario=dummy_scenario,
-            )
+            if adapter is not None:
+                chosen_adapter = adapter
+            elif model_mode is not None or dummy_scenario is not None or self._adapter is None:
+                chosen_adapter = create_model_adapter(
+                    mode=model_mode,
+                    dummy_scenario=dummy_scenario,
+                )
+            else:
+                chosen_adapter = self._adapter
             if not chosen_adapter.is_dummy and not chosen_adapter.is_trained:
                 raise ModelNotReadyError(
                     chosen_adapter.load_error or f"Model '{chosen_adapter.mode}' is not loaded."
@@ -262,7 +267,7 @@ class LivePipeline:
 
     def get_annotated_jpeg(self) -> Optional[bytes]:
         """Encode the latest captured frame with live detection overlay as JPEG bytes."""
-        if self._capture is None:
+        if not self.active or self._capture is None:
             return None
         frame = self._capture.get_latest_frame()
         if frame is None:
@@ -392,6 +397,7 @@ class LivePipeline:
             "alert_status": alert_status,
             "camera_status": camera_status,
             "camera_id": cam_id,
+            "alarm_active": self._notifications.alarm.is_playing,
             "alert_id": alert_record["id"] if alert_record else None,
             "clip_path": alert_record.get("clip_path") if alert_record else None,
         }
@@ -430,6 +436,8 @@ class LivePipeline:
         finally:
             with self._lock:
                 self.active = False
+            if self._validator is not None:
+                self._validator.reset()
             if self._capture is not None:
                 self._capture.stop(timeout=2.0)
             if self._recorder is not None:

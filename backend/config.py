@@ -57,11 +57,6 @@ class Config:
     CLASS_LABELS: list = ["Normal Activity", "Fight", "Fall", "Intrusion"]
     NUM_CLASSES: int = 4
 
-    # Intrusion detection settings
-    # Normalized coordinates: (x_min, y_min, x_max, y_max)
-    INTRUSION_ZONE: tuple = (0.35, 0.25, 0.65, 0.95)
-    INTRUSION_POSE_CONFIDENCE: float = 0.5
-
     # Detection and confirmation settings
     CONFIDENCE_THRESHOLD: float = float(
         os.environ.get("CONFIDENCE_THRESHOLD", "0.80")
@@ -88,6 +83,31 @@ class Config:
     )
 
     ANOMALY_CLASSES: list = ["Fight", "Fall", "Intrusion"]
+
+    INTRUSION_ZONE: tuple = tuple(
+        float(value.strip())
+        for value in os.environ.get(
+            "INTRUSION_ZONE", "0.35,0.25,0.65,0.95"
+        ).split(",")
+    )
+    if len(INTRUSION_ZONE) != 4:
+        raise ValueError("INTRUSION_ZONE must contain four coordinates.")
+
+    INTRUSION_POSE_CONFIDENCE: float = float(
+        os.environ.get("INTRUSION_POSE_CONFIDENCE", "0.5")
+    )
+    FALL_TORSO_ANGLE_THRESHOLD: float = float(
+        os.environ.get("FALL_TORSO_ANGLE_THRESHOLD", "55.0")
+    )
+    FALL_HIP_MOVEMENT_THRESHOLD: float = float(
+        os.environ.get("FALL_HIP_MOVEMENT_THRESHOLD", "0.08")
+    )
+    FALL_POSE_CONFIDENCE: float = float(
+        os.environ.get("FALL_POSE_CONFIDENCE", "0.5")
+    )
+    FALL_PERSISTENCE_FRAMES: int = int(
+        os.environ.get("FALL_PERSISTENCE_FRAMES", "3")
+    )
     SEVERITY_MAP: dict = {
         "Fight": "high",
         "Intrusion": "high",

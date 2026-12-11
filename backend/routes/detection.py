@@ -9,18 +9,36 @@ from typing import Any, Dict
 
 from flask import Blueprint, jsonify, request
 
-from config import Config
-from services.detection_service import (
-    delete_result,
-    get_all_results,
-    get_result,
-    run_detection,
-    run_two_stream_detection,
-)
-from services.fall_detection_service import analyze_fall_video
-from services.intrusion_detection_service import analyze_intrusion_video
-from services.alert_service import generate_alert
-from utils.helpers import allowed_file, generate_unique_filename
+if __package__ and __package__.startswith("backend."):
+    from ..config import Config
+    from ..models import two_stream_model
+    from ..models.model_utils import is_model_loaded
+    from ..services.detection_service import (
+        delete_result,
+        get_all_results,
+        get_result,
+        run_detection,
+        run_two_stream_detection,
+    )
+    from ..services.fall_detection_service import analyze_fall_video
+    from ..services.intrusion_detection_service import analyze_intrusion_video
+    from ..services.alert_service import generate_alert
+    from ..utils.helpers import allowed_file, generate_unique_filename
+else:
+    from config import Config
+    import models.two_stream_model as two_stream_model
+    from models.model_utils import is_model_loaded
+    from services.detection_service import (
+        delete_result,
+        get_all_results,
+        get_result,
+        run_detection,
+        run_two_stream_detection,
+    )
+    from services.fall_detection_service import analyze_fall_video
+    from services.intrusion_detection_service import analyze_intrusion_video
+    from services.alert_service import generate_alert
+    from utils.helpers import allowed_file, generate_unique_filename
 
 logger = logging.getLogger(__name__)
 
@@ -34,9 +52,10 @@ detection_bp = Blueprint(
 @detection_bp.route("/upload", methods=["POST"])
 def upload_video():
     """
-    Upload a video file and run Two-Stream detection.
+    Upload a video file and run anomaly detection.
 
-    Expects multipart/form-data with a 'video' file field.
+    Supports model_mode="convlstm" or model_mode="two_stream". Defaults to
+    "two_stream" when ConvLSTM is unavailable and Two-Stream weights are loaded.
     """
     if "video" not in request.files:
         return jsonify({
@@ -56,8 +75,22 @@ def upload_video():
             )
         }), 400
 
-    original_filename = file.filename
-    safe_filename = generate_unique_filename(original_filename)
+    raw_mode = request.form.get("model_mode")
+    if raw_mode is None or not raw_mode.strip():
+        two_stream_ready = (
+            two_stream_model.RGB_MODEL is not None
+            and two_stream_model.FLOW_MODEL is not None
+        )
+        model_mode = "two_stream" if (not is_model_loaded() and two_stream_ready) else "convlstm"
+    else:
+        model_mode = raw_mode.strip().lower()
+    if model_mode not in {"convlstm", "two_stream"}:
+        return jsonify({
+            "error": "Invalid model_mode. Choose 'convlstm' or 'two_stream'."
+        }), 400
+
+    original_filename: str = file.filename
+    safe_filename: str = generate_unique_filename(original_filename)
 
     os.makedirs(Config.UPLOAD_FOLDER, exist_ok=True)
     save_path = os.path.join(Config.UPLOAD_FOLDER, safe_filename)
@@ -71,36 +104,26 @@ def upload_video():
             "error": "Failed to save the uploaded file."
         }), 500
 
-    result: Dict[str, Any] = run_two_stream_detection(
-        save_path,
-        original_filename
-    )
-
-    status_code = (
-        200 if result.get("status") == "completed" else 500
-    )
-
+    # Run detection pipeline
+    if model_mode == "two_stream":
+        result: Dict[str, Any] = run_two_stream_detection(
+            save_path, original_filename
+        )
+    else:
+        result = run_detection(save_path, original_filename)
+    status_code = 200 if result.get("status") == "completed" else 500
     return jsonify(result), status_code
 
 
-
-@detection_bp.route("/fall", methods=["POST"])
-def detect_fall():
-    """Upload a video and run experimental fall detection."""
-
-    if "video" not in request.files:
-        return jsonify({
-            "error": "No video file provided. Use form field 'video'."
-        }), 400
-
-    file = request.files["video"]
-
+def _run_pose_detection(file, detection_type, detector):
+    """Run an experimental pose-based detector on an uploaded video."""
     if not file.filename:
         return jsonify({"error": "Empty filename."}), 400
 
     if not allowed_file(file.filename, Config.ALLOWED_EXTENSIONS):
         return jsonify({
-            "error": "Unsupported video file type."
+            "error": "Unsupported video format.",
+            "accepted": sorted(Config.ALLOWED_EXTENSIONS),
         }), 400
 
     original_filename = file.filename
@@ -111,97 +134,89 @@ def detect_fall():
 
     try:
         file.save(save_path)
-        result = analyze_fall_video(save_path)
+        result = detector(save_path)
 
-        return jsonify({
-            "status": "completed",
-            "filename": original_filename,
-            "detection_type": "Fall",
-            "result": result
-        }), 200
+        detected_key = (
+            "fall_detected" if detection_type == "Fall"
+            else "intrusion_detected"
+        )
 
-    except Exception:
-        logger.exception("Fall detection failed.")
-
-        return jsonify({
-            "status": "failed",
-            "error": "Fall detection could not process this video."
-        }), 500
-
-    finally:
-        if os.path.isfile(save_path):
-            try:
-                os.remove(save_path)
-                logger.info("Temporary fall-detection upload removed.")
-            except OSError:
-                logger.exception("Could not remove temporary upload.")
-
-
-@detection_bp.route("/intrusion", methods=["POST"])
-def detect_intrusion():
-    """Upload a video and run experimental intrusion detection."""
-
-    if "video" not in request.files:
-        return jsonify({
-            "error": "No video file provided. Use form field 'video'."
-        }), 400
-
-    file = request.files["video"]
-
-    if not file.filename:
-        return jsonify({"error": "Empty filename."}), 400
-
-    if not allowed_file(file.filename, Config.ALLOWED_EXTENSIONS):
-        return jsonify({
-            "error": "Unsupported video file type."
-        }), 400
-
-    original_filename = file.filename
-    safe_filename = generate_unique_filename(original_filename)
-
-    os.makedirs(Config.UPLOAD_FOLDER, exist_ok=True)
-    save_path = os.path.join(Config.UPLOAD_FOLDER, safe_filename)
-
-    try:
-        file.save(save_path)
-
-        result = analyze_intrusion_video(save_path)
         generated_alerts = []
+        if result.get(detected_key):
+            events = result.get("events", []) or [{}]
 
-        if result.get("intrusion_detected"):
-            for event in result.get("events", []):
+            for event in events:
                 alert = generate_alert(
-    detection_id=generate_unique_filename("intrusion"),
-    detection_class="Intrusion",
-    confidence=None,
-    filename=original_filename,
-    event_timestamp_seconds=event.get("timestamp_seconds"),
-)
+                    detection_id=generate_unique_filename(
+                        f"{detection_type.lower()}.mp4"
+                    ),
+                    detection_class=detection_type,
+                    confidence=None,
+                    filename=original_filename,
+                    source="uploaded_video",
+                    event_timestamp_seconds=event.get("timestamp_seconds"),
+                )
                 generated_alerts.append(alert)
 
         return jsonify({
             "status": "completed",
             "filename": original_filename,
-            "detection_type": "Intrusion",
+            "detection_type": detection_type,
             "result": result,
-            "alerts": generated_alerts
+            "alerts": generated_alerts,
+            "experimental": True,
         }), 200
 
-    except Exception:
-        logger.exception("Intrusion detection failed.")
-
+    except ValueError as exc:
+        logger.warning("%s detection rejected video: %s", detection_type, exc)
         return jsonify({
             "status": "failed",
-            "error": "Intrusion detection could not process this video."
+            "error": str(exc),
+        }), 400
+
+    except Exception:
+        logger.exception("%s detection failed.", detection_type)
+        return jsonify({
+            "status": "failed",
+            "error": f"{detection_type} detection could not process this video.",
         }), 500
 
     finally:
         if os.path.isfile(save_path):
             try:
                 os.remove(save_path)
-                logger.info("Temporary intrusion-detection upload removed.")
             except OSError:
                 logger.exception("Could not remove temporary upload.")
+
+
+@detection_bp.route("/fall", methods=["POST"])
+def detect_fall():
+    """Run experimental pose-based fall detection."""
+    if "video" not in request.files:
+        return jsonify({
+            "error": "No video file provided. Use form field 'video'."
+        }), 400
+
+    return _run_pose_detection(
+        request.files["video"],
+        "Fall",
+        analyze_fall_video,
+    )
+
+
+@detection_bp.route("/intrusion", methods=["POST"])
+def detect_intrusion():
+    """Run experimental restricted-zone intrusion detection."""
+    if "video" not in request.files:
+        return jsonify({
+            "error": "No video file provided. Use form field 'video'."
+        }), 400
+
+    return _run_pose_detection(
+        request.files["video"],
+        "Intrusion",
+        analyze_intrusion_video,
+    )
 
 @detection_bp.route("/results", methods=["GET"])
 def list_results():

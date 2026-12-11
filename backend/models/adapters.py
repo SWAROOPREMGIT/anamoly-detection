@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -329,10 +330,10 @@ class R3D18Adapter(BaseModelAdapter):
             self.is_trained = False
             return
         try:
-            if __package__ and __package__.startswith("backend."):
-                from ..r3d_inference import R3DPredictor
-            else:
-                from r3d_inference import R3DPredictor
+            repo_root = str(Path(__file__).resolve().parents[2])
+            if repo_root not in sys.path:
+                sys.path.insert(0, repo_root)
+            from backend.r3d_inference import R3DPredictor
 
             self._predictor = R3DPredictor(Path(self.checkpoint_path), device=self.device)
             self.is_trained = True

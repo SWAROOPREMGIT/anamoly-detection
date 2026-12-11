@@ -1,5 +1,5 @@
 import type {
-  Analysis, FeedEvent, Health, ModelInfo, MonitorStatus, ReviewEvent, Severity,
+  Analysis, FeedEvent, Health, ModelInfo, MonitorStatus, PoseAnalysis, ReviewEvent, Severity,
   Source, SourceType, SystemStatus,
 } from './contracts';
 
@@ -76,6 +76,8 @@ export function adaptStatus(value: unknown): SystemStatus {
     modelMode: text(entry.model_mode),
     dummyMode: flag(entry.dummy_mode),
     liveReady: flag(entry.live_ready),
+    convlstmLoaded: flag(entry.convlstm_loaded),
+    twoStreamLoaded: flag(entry.two_stream_loaded),
   };
 }
 
@@ -120,6 +122,29 @@ export function adaptUpload(value: unknown): Analysis {
   if (!result || result.status !== 'completed')
     throw new ResponseError('The analysis did not return a completed result.');
   return result;
+}
+
+export function adaptPoseAnalysis(value: unknown): PoseAnalysis {
+  const entry = required(value, 'Pose detection');
+  if (entry.status !== 'completed')
+    throw new ResponseError('Experimental pose detection did not complete.');
+  const result = object(entry.result);
+  const rawType = text(entry.detection_type);
+  const detectionType = rawType === 'Intrusion' ? 'Intrusion' : 'Fall';
+  const detectedKey = detectionType === 'Fall' ? 'fall_detected' : 'intrusion_detected';
+  const eventsRaw = Array.isArray(result?.events) ? result.events : [];
+  const alertsRaw = Array.isArray(entry.alerts) ? entry.alerts : [];
+  return {
+    filename: text(entry.filename),
+    detectionType,
+    detected: Boolean(result?.[detectedKey]),
+    framesAnalyzed: count(result?.frames_analyzed),
+    events: eventsRaw.map(ev => ({ timestampSeconds: measure(object(ev)?.timestamp_seconds) })),
+    model: text(result?.model),
+    method: text(result?.method),
+    experimental: Boolean(entry.experimental ?? result?.experimental ?? true),
+    alertsCount: alertsRaw.length,
+  };
 }
 
 export function isModelResult(result: Analysis): boolean {
@@ -185,6 +210,7 @@ export function readFeed(value: unknown): FeedEvent | null {
     consecutiveRequired: count(entry.consecutive_required),
     alertStatus: text(entry.alert_status),
     cameraStatus: text(entry.camera_status),
+    alarmActive: flag(entry.alarm_active),
   };
 }
 

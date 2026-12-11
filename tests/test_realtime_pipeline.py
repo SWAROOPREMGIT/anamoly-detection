@@ -731,3 +731,139 @@ def test_model_adapters_shapes_and_unloaded_handling(tmp_path):
     assert tuple(flow_t.shape) == (3, 10, 112, 112)
     with pytest.raises(ModelNotReadyError):
         two_stream.predict_clip(frames)
+
+
+def test_r3d18_and_two_stream_adapters_inference_with_checkpoints(tmp_path):
+    from backend.models.r3d_model import ARCHITECTURE, CLASS_TO_IDX, ModelConfig, build_model
+    from backend.r3d_checkpoint import FORMAT_VERSION, write_checkpoint
+    from backend.r3d_data import SMOKE_SOURCE, preprocessing_metadata
+
+    frames = _make_bgr_frames(16, height=120, width=160)
+
+    # 1. R3D-18 real checkpoint round-trip & forward pass
+    r3d_model = build_model(ModelConfig(pretrained=False, dropout=0.3, hidden_features=0), load_pretrained=False)
+    r3d_ckpt = tmp_path / "r3d_smoke.pt"
+    write_checkpoint(
+        r3d_ckpt,
+        {
+            "format_version": FORMAT_VERSION,
+            "architecture": ARCHITECTURE,
+            "class_to_idx": CLASS_TO_IDX,
+            "preprocessing": preprocessing_metadata(),
+            "source": SMOKE_SOURCE,
+            "epoch": 1,
+            "checkpoint_id": "test-r3d-ckpt",
+            "model_config": {"pretrained": False, "dropout": 0.3, "hidden_features": 0},
+            "model_state": r3d_model.state_dict(),
+        },
+    )
+    r3d = R3D18Adapter(checkpoint_path=str(r3d_ckpt), device="cpu")
+    assert r3d.is_trained is True
+    r3d_pred = r3d.predict_clip(frames)
+    assert r3d_pred["class"] in ("NonFight", "Fight")
+    assert sum(r3d_pred["all_probabilities"].values()) == pytest.approx(1.0, abs=1e-3)
+
+    # 2. Two-Stream real checkpoint round-trip & RGB+Farneback flow fusion
+    ts_dir = tmp_path / "two_stream"
+    ts_dir.mkdir()
+    rgb_net = TwoStreamAdapter._build_resnet18(input_channels=3, num_classes=2)
+    flow_net = TwoStreamAdapter._build_resnet18(input_channels=10, num_classes=2)
+    torch.save(rgb_net.state_dict(), ts_dir / "rgb_model.pth")
+    torch.save(flow_net.state_dict(), ts_dir / "flow_model.pth")
+    torch.save(
+        {
+            "classes": ["NonFight", "Fight"],
+            "image_size": 112,
+            "flow_channels": 10,
+            "fusion_weights": [0.5, 0.5],
+        },
+        ts_dir / "model_config.pth",
+    )
+    two_stream = TwoStreamAdapter(models_dir=str(ts_dir), device="cpu")
+    assert two_stream.is_trained is True
+    ts_pred = two_stream.predict_clip(frames)
+    assert ts_pred["class"] in ("NonFight", "Fight")
+    assert sum(ts_pred["all_probabilities"].values()) == pytest.approx(1.0, abs=1e-3)
+
+
+def test_flask_live_validation_alarm_snapshot_and_clip_endpoints(tmp_path, monkeypatch):
+    monkeypatch.setattr(Config, "RESULTS_FOLDER", str(tmp_path / "results"))
+    monkeypatch.setattr(Config, "EVENTS_FOLDER", str(tmp_path / "events"))
+    monkeypatch.setattr(Config, "R3D_CHECKPOINT_PATH", str(tmp_path / "missing.pt"))
+
+    app = create_app()
+    client = app.test_client()
+
+    # Ensure monitor starts inactive
+    client.post("/api/live/stop")
+
+    try:
+        sys_status = client.get("/api/system/status")
+        assert sys_status.status_code == 200
+        assert sys_status.get_json()["live_ready"] is True
+
+        # Invalid inputs rejected with 400 (without touching real camera hardware)
+        assert client.post("/api/live/start", json={"source": ""}).status_code == 400
+        assert client.post("/api/live/start", json={"source": "0", "model_mode": "unknown"}).status_code == 400
+        assert client.post("/api/live/start", json={"source": "0", "model_mode": "r3d18"}).status_code == 400
+        assert client.get("/api/live/snapshot").status_code == 404
+
+        frames = _make_bgr_frames(20, height=64, width=80)
+        with patch(
+            "backend.services.camera_capture.cv2.VideoCapture",
+            side_effect=lambda s: FakeVideoCapture(s, opened=True, frames=frames),
+        ):
+            assert client.post("/api/live/start", json={"source": "0", "model_mode": "dummy"}).status_code == 200
+            # Duplicate start returns 409
+            assert client.post("/api/live/start", json={"source": "0"}).status_code == 409
+
+            # Wait briefly for a captured frame so snapshot returns JPEG
+            deadline = time.monotonic() + 2.0
+            snap_status = 404
+            while time.monotonic() < deadline:
+                resp_snap = client.get("/api/live/snapshot")
+                snap_status = resp_snap.status_code
+                if snap_status == 200:
+                    assert resp_snap.mimetype == "image/jpeg"
+                    break
+                time.sleep(0.02)
+            assert snap_status == 200
+
+            alarm_resp = client.post("/api/live/alarm/stop")
+            assert alarm_resp.status_code == 200
+            assert alarm_resp.get_json()["alarm_active"] is False
+
+            assert client.post("/api/live/stop").status_code == 200
+    finally:
+        client.post("/api/live/stop")
+
+    # Alert clip serving endpoint
+    clip_file = tmp_path / "events" / "sample.mp4"
+    clip_file.parent.mkdir(parents=True, exist_ok=True)
+    clip_file.write_bytes(b"fake-video-bytes")
+    alert_service.generate_alert(
+        detection_id="live-16",
+        detection_class="Fight",
+        confidence=0.92,
+        filename="live_source_0",
+        event_id="evt_clip_route",
+        clip_path=str(clip_file),
+    )
+    assert client.get("/api/alerts/evt_clip_route/clip").status_code == 200
+    assert client.get("/api/alerts/nonexistent/clip").status_code == 404
+
+
+def test_email_unconfigured_and_test_mode_notifications():
+    event = {"event_id": "evt_1", "camera_id": "cam-0", "anomaly_type": "Fight", "confidence": 0.9}
+    unconfigured = EmailNotifier(smtp_host="", sender="", recipients="", test_mode=False)
+    assert unconfigured.send(event)["status"] == "not_configured"
+
+    mocked = EmailNotifier(
+        smtp_host="smtp.example.test",
+        sender="alerts@example.test",
+        recipients="sec@example.test",
+        test_mode=True,
+    )
+    res = mocked.send(event)
+    assert res["status"] == "mocked"
+    assert len(mocked.sent_messages) == 1

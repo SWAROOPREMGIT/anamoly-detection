@@ -14,6 +14,20 @@ export interface SystemStatus {
   modelMode?: string | null;
   dummyMode?: boolean | null;
   liveReady?: boolean | null;
+  convlstmLoaded?: boolean | null;
+  twoStreamLoaded?: boolean | null;
+}
+
+export interface PoseAnalysis {
+  filename: string | null;
+  detectionType: 'Fall' | 'Intrusion';
+  detected: boolean;
+  framesAnalyzed: number | null;
+  events: Array<{ timestampSeconds: number | null }>;
+  model: string | null;
+  method: string | null;
+  experimental: boolean;
+  alertsCount: number;
 }
 
 export interface ModelInfo {
@@ -88,6 +102,7 @@ export interface FeedEvent {
   consecutiveRequired?: number | null;
   alertStatus?: string | null;
   cameraStatus?: string | null;
+  alarmActive?: boolean | null;
 }
 
 export interface MonitorStatus {
@@ -116,7 +131,8 @@ export interface WorkspaceApi {
   status(signal: AbortSignal): Promise<SystemStatus>;
   model(signal: AbortSignal): Promise<ModelInfo>;
   results(signal: AbortSignal): Promise<Analysis[]>;
-  analyze(file: File, signal: AbortSignal, progress: (percent: number | null) => void): Promise<Analysis>;
+  analyze(file: File, signal: AbortSignal, progress: (percent: number | null) => void, mode?: 'auto' | 'two_stream' | 'convlstm'): Promise<Analysis>;
+  analyzePose?(file: File, kind: 'fall' | 'intrusion', signal: AbortSignal, progress: (percent: number | null) => void): Promise<PoseAnalysis>;
   removeResult(id: string, signal: AbortSignal): Promise<void>;
   events(signal: AbortSignal): Promise<ReviewEvent[]>;
   pendingEvents(signal: AbortSignal): Promise<number | null>;

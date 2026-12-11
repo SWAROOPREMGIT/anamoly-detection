@@ -14,7 +14,10 @@ from typing import Any, Dict, List, Optional
 import cv2
 from flask import Blueprint, jsonify, request
 
-from config import Config
+if __package__ and __package__.startswith("backend."):
+    from ..config import Config
+else:
+    from config import Config
 
 logger = logging.getLogger(__name__)
 

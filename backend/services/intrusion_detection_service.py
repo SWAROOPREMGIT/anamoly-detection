@@ -7,6 +7,7 @@ whether the person's bounding-box centre enters a configured restricted zone.
 """
 
 import logging
+import math
 import os
 
 import cv2
@@ -15,7 +16,10 @@ import mediapipe as mp
 from mediapipe.tasks.python import vision
 from mediapipe.tasks.python.core.base_options import BaseOptions
 
-from config import Config
+if __package__ and __package__.startswith("backend."):
+    from ..config import Config
+else:
+    from config import Config
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +53,16 @@ def analyze_intrusion_video(video_path: str) -> dict:
             f"Pose model not found: {MODEL_PATH}"
         )
 
+    if not os.path.isfile(video_path):
+        raise FileNotFoundError(
+            f"Video not found: {video_path}"
+        )
+
     x_min, y_min, x_max, y_max = Config.INTRUSION_ZONE
+    if not (0.0 <= x_min < x_max <= 1.0 and 0.0 <= y_min < y_max <= 1.0):
+        raise ValueError(
+            f"Invalid INTRUSION_ZONE coordinates: {Config.INTRUSION_ZONE}. Expected normalized [0, 1] box."
+        )
 
     options = vision.PoseLandmarkerOptions(
         base_options=BaseOptions(
@@ -68,23 +81,24 @@ def analyze_intrusion_video(video_path: str) -> dict:
     if not capture.isOpened():
         raise ValueError("Could not open the uploaded video.")
 
-    fps = capture.get(cv2.CAP_PROP_FPS)
-
-    if not fps or fps <= 0:
-        fps = 30.0
-
-    frame_interval = max(1, int(fps / SAMPLE_FPS))
-
-    frames_analyzed = 0
-    consecutive_inside = 0
-    consecutive_outside = 0
-    consecutive_missing = 0
-
-    intrusion_active = False
-    events = []
-    frame_index = 0
-
     try:
+        fps = float(capture.get(cv2.CAP_PROP_FPS) or 0.0)
+
+        if not math.isfinite(fps) or fps <= 0:
+            fps = 30.0
+
+        frame_interval = max(1, int(fps / SAMPLE_FPS))
+
+        frames_analyzed = 0
+        consecutive_inside = 0
+        consecutive_outside = 0
+        consecutive_missing = 0
+
+        intrusion_active = False
+        events = []
+        frame_index = 0
+        last_timestamp_ms = -1
+
         with vision.PoseLandmarker.create_from_options(
             options
         ) as landmarker:
@@ -116,6 +130,9 @@ def analyze_intrusion_video(video_path: str) -> dict:
                 timestamp_ms = int(
                     current_index * 1000 / fps
                 )
+                if timestamp_ms <= last_timestamp_ms:
+                    timestamp_ms = last_timestamp_ms + 1
+                last_timestamp_ms = timestamp_ms
 
                 result = landmarker.detect_for_video(
                     mp_image,
@@ -242,7 +259,7 @@ def analyze_intrusion_video(video_path: str) -> dict:
                             current_index / fps
                         )
 
-                logger.info(
+                logger.debug(
                     "Intrusion frame %.2fs | detected=%s | "
                     "inside=%s | bbox=%s | active=%s | "
                     "outside_count=%d | missing_count=%d",
@@ -254,6 +271,9 @@ def analyze_intrusion_video(video_path: str) -> dict:
                     consecutive_outside,
                     consecutive_missing,
                 )
+
+        if frames_analyzed == 0:
+            raise ValueError("Video contains no readable frames.")
 
     finally:
         capture.release()

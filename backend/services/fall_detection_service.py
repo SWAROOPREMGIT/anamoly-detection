@@ -17,6 +17,11 @@ import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
+if __package__ and __package__.startswith("backend."):
+    from ..config import Config
+else:
+    from config import Config
+
 logger = logging.getLogger(__name__)
 
 MODEL_PATH = os.path.join(
@@ -103,32 +108,37 @@ def analyze_fall_video(video_path):
     if not cap.isOpened():
         raise ValueError("Unable to open video.")
 
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    if not fps or fps <= 0:
-        fps = 30.0
-
-    sample_interval = max(1, round(fps / 10))
-
-    options = vision.PoseLandmarkerOptions(
-        base_options=python.BaseOptions(
-            model_asset_path=MODEL_PATH
-        ),
-        running_mode=vision.RunningMode.VIDEO,
-        num_poses=1,
-        min_pose_detection_confidence=0.5,
-        min_pose_presence_confidence=0.5,
-        min_tracking_confidence=0.5,
-    )
-
-    frames_analyzed = 0
-    fall_detected = False
-    events = []
-
-    recent_positions = deque()
-    candidate_frames = 0
-    candidate_start_time = None
-
     try:
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        if not math.isfinite(fps) or fps <= 0:
+            fps = 30.0
+
+        sample_interval = max(1, round(fps / 10))
+        torso_threshold = getattr(Config, "FALL_TORSO_ANGLE_THRESHOLD", TORSO_ANGLE_THRESHOLD)
+        hip_threshold = getattr(Config, "FALL_HIP_MOVEMENT_THRESHOLD", HIP_MOVEMENT_THRESHOLD)
+        pose_confidence = getattr(Config, "FALL_POSE_CONFIDENCE", 0.5)
+        persistence_target = max(1, int(getattr(Config, "FALL_PERSISTENCE_FRAMES", PERSISTENCE_FRAMES)))
+
+        options = vision.PoseLandmarkerOptions(
+            base_options=python.BaseOptions(
+                model_asset_path=MODEL_PATH
+            ),
+            running_mode=vision.RunningMode.VIDEO,
+            num_poses=1,
+            min_pose_detection_confidence=pose_confidence,
+            min_pose_presence_confidence=pose_confidence,
+            min_tracking_confidence=0.5,
+        )
+
+        frames_analyzed = 0
+        fall_detected = False
+        events = []
+
+        recent_positions = deque()
+        candidate_frames = 0
+        candidate_start_time = None
+        last_timestamp_ms = -1
+
         with vision.PoseLandmarker.create_from_options(
             options
         ) as landmarker:
@@ -147,6 +157,9 @@ def analyze_fall_video(video_path):
 
                 current_time = frame_index / fps
                 timestamp_ms = int(current_time * 1000)
+                if timestamp_ms <= last_timestamp_ms:
+                    timestamp_ms = last_timestamp_ms + 1
+                last_timestamp_ms = timestamp_ms
 
                 rgb_frame = cv2.cvtColor(
                     frame,
@@ -193,11 +206,11 @@ def analyze_fall_video(video_path):
                             )
 
                         sudden_movement = (
-                            hip_drop >= HIP_MOVEMENT_THRESHOLD
+                            hip_drop >= hip_threshold
                         )
 
                         horizontal_posture = (
-                            angle >= TORSO_ANGLE_THRESHOLD
+                            angle >= torso_threshold
                         )
 
                         possible_fall = (
@@ -214,7 +227,7 @@ def analyze_fall_video(video_path):
                             candidate_start_time = None
 
                         if (
-                            candidate_frames >= PERSISTENCE_FRAMES
+                            candidate_frames >= persistence_target
                             and not fall_detected
                         ):
                             fall_detected = True
@@ -232,6 +245,9 @@ def analyze_fall_video(video_path):
                             })
 
                 frame_index += 1
+
+        if frames_analyzed == 0:
+            raise ValueError("Video contains no readable frames.")
 
     finally:
         cap.release()

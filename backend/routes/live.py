@@ -47,6 +47,8 @@ def start_monitoring():
     """
     data: Dict[str, Any] = request.get_json(silent=True) or {}
     source = data.get("source", "0")
+    if source is None or str(source).strip() == "":
+        return jsonify({"error": "'source' must be a non-empty webcam index or RTSP URL."}), 400
 
     if _monitor.active:
         return jsonify({"error": "Live monitoring is already active.", "status": "active"}), 409
@@ -130,6 +132,8 @@ def live_feed():
                 }
                 yield f"data: {json.dumps(heartbeat)}\n\n"
             time.sleep(0.35)
+        for r in _monitor.pop_results():
+            yield f"data: {json.dumps(r)}\n\n"
         yield f"data: {json.dumps({'status': 'stopped'})}\n\n"
 
     return Response(

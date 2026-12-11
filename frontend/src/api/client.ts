@@ -1,7 +1,7 @@
 import axios from 'axios';
 import {
-  adaptAcknowledgement, adaptEvents, adaptHealth, adaptModel, adaptMonitor, adaptPending, adaptResults,
-  adaptSources, adaptStatus, adaptUpload, object, readFeed,
+  adaptAcknowledgement, adaptEvents, adaptHealth, adaptModel, adaptMonitor, adaptPending, adaptPoseAnalysis,
+  adaptResults, adaptSources, adaptStatus, adaptUpload, object, readFeed,
 } from './adapters';
 import type { WorkspaceApi } from './contracts';
 
@@ -72,16 +72,29 @@ export const realApi: WorkspaceApi = {
   status: signal => read('/api/system/status', signal, adaptStatus),
   model: signal => read('/api/analytics/model-info', signal, adaptModel),
   results: signal => read('/api/detection/results', signal, adaptResults),
-  async analyze(file, signal, progress) {
+  async analyze(file, signal, progress, mode) {
     const status = await realApi.status(signal);
     if (status.modelLoaded !== true) throw new Error('A loaded backend checkpoint is required before analyzing a clip.');
     const body = new FormData();
     body.append('video', file, file.name);
+    if (mode === 'two_stream' || mode === 'convlstm') {
+      body.append('model_mode', mode);
+    }
     return request(() => transport.post<unknown>('/api/detection/upload', body, {
       signal, timeout: 300_000,
       onUploadProgress: event => progress(event.total && event.lengthComputable
         ? Math.min(100, Math.round(event.loaded * 100 / event.total)) : null),
     }), adaptUpload);
+  },
+  async analyzePose(file, kind, signal, progress) {
+    const body = new FormData();
+    body.append('video', file, file.name);
+    const endpoint = kind === 'fall' ? '/api/detection/fall' : '/api/detection/intrusion';
+    return request(() => transport.post<unknown>(endpoint, body, {
+      signal, timeout: 300_000,
+      onUploadProgress: event => progress(event.total && event.lengthComputable
+        ? Math.min(100, Math.round(event.loaded * 100 / event.total)) : null),
+    }), adaptPoseAnalysis);
   },
   removeResult: (id, signal) => request(() => transport.delete('/api/detection/results/' + recordId(id), { signal }), noBody),
   events: signal => read('/api/alerts/', signal, adaptEvents),

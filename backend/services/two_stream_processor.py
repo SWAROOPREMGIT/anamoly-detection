@@ -10,7 +10,10 @@ import cv2
 import numpy as np
 import torch
 
-import models.two_stream_model as two_stream_model
+if __package__ and __package__.startswith("backend."):
+    from ..models import two_stream_model
+else:
+    import models.two_stream_model as two_stream_model
 
 
 def _read_video_segments(video_path):
