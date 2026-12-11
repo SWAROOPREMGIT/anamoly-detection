@@ -1,3 +1,4 @@
+
 """
 Configuration settings for the Anomaly Detection backend.
 """
@@ -17,7 +18,9 @@ class Config:
     """Application configuration."""
 
     # Flask settings
-    SECRET_KEY: str = os.environ.get("SECRET_KEY", "anomaly-detection-secret-key-2024")
+    SECRET_KEY: str = os.environ.get(
+        "SECRET_KEY", "anomaly-detection-secret-key-2024"
+    )
     DEBUG: bool = os.environ.get("FLASK_DEBUG", "True").lower() == "true"
 
     # Server settings
@@ -28,7 +31,7 @@ class Config:
     UPLOAD_FOLDER: str = os.path.join(BASE_DIR, "uploads")
     RESULTS_FOLDER: str = os.path.join(BASE_DIR, "results")
     LOGS_FOLDER: str = os.path.join(BASE_DIR, "logs")
-    MAX_CONTENT_LENGTH: int = 500 * 1024 * 1024  # 500 MB
+    MAX_CONTENT_LENGTH: int = 500 * 1024 * 1024
     ALLOWED_EXTENSIONS: set = {"mp4", "avi", "mov", "mkv", "wmv", "flv", "webm"}
 
     # Model settings
@@ -37,6 +40,7 @@ class Config:
     )
     MODEL_MODE: str = os.environ.get("MODEL_MODE", "dummy").strip().lower()
     DUMMY_SCENARIO: str = os.environ.get("DUMMY_SCENARIO", "normal").strip().lower()
+
     R3D_CHECKPOINT_PATH: str = os.environ.get(
         "R3D_CHECKPOINT_PATH", os.path.join(BASE_DIR, "models", "r3d18_best.pt")
     )
@@ -53,18 +57,31 @@ class Config:
     CLASS_LABELS: list = ["Normal Activity", "Fight", "Fall", "Intrusion"]
     NUM_CLASSES: int = 4
 
-    # Real-time camera & buffer settings
+    # Detection and confirmation settings
+    CONFIDENCE_THRESHOLD: float = float(
+        os.environ.get("CONFIDENCE_THRESHOLD", "0.80")
+    )
+    CONSECUTIVE_CLIPS_REQUIRED: int = int(
+        os.environ.get("CONSECUTIVE_CLIPS_REQUIRED", "3")
+    )
+    ALERT_COOLDOWN_SECONDS: float = float(
+        os.environ.get("ALERT_COOLDOWN_SECONDS", "60.0")
+    )
+
+    # Real-time camera and buffer settings
     CAMERA_SOURCE: str = os.environ.get("CAMERA_SOURCE", "0")
     FRAME_BUFFER_SIZE: int = int(os.environ.get("FRAME_BUFFER_SIZE", "64"))
     TARGET_CAPTURE_FPS: float = float(os.environ.get("TARGET_CAPTURE_FPS", "15.0"))
-    CAMERA_RECONNECT_DELAY: float = float(os.environ.get("CAMERA_RECONNECT_DELAY", "2.0"))
-    CAMERA_MAX_RECONNECT_ATTEMPTS: int = int(os.environ.get("CAMERA_MAX_RECONNECT_ATTEMPTS", "0"))
-    CAMERA_OPEN_TIMEOUT: float = float(os.environ.get("CAMERA_OPEN_TIMEOUT", "5.0"))
+    CAMERA_RECONNECT_DELAY: float = float(
+        os.environ.get("CAMERA_RECONNECT_DELAY", "2.0")
+    )
+    CAMERA_MAX_RECONNECT_ATTEMPTS: int = int(
+        os.environ.get("CAMERA_MAX_RECONNECT_ATTEMPTS", "0")
+    )
+    CAMERA_OPEN_TIMEOUT: float = float(
+        os.environ.get("CAMERA_OPEN_TIMEOUT", "5.0")
+    )
 
-    # Detection & confirmation settings
-    CONFIDENCE_THRESHOLD: float = float(os.environ.get("CONFIDENCE_THRESHOLD", "0.80"))
-    CONSECUTIVE_CLIPS_REQUIRED: int = int(os.environ.get("CONSECUTIVE_CLIPS_REQUIRED", "3"))
-    ALERT_COOLDOWN_SECONDS: float = float(os.environ.get("ALERT_COOLDOWN_SECONDS", "60.0"))
     ANOMALY_CLASSES: list = ["Fight", "Fall", "Intrusion"]
 
     INTRUSION_ZONE: tuple = tuple(
@@ -107,7 +124,7 @@ class Config:
     POST_EVENT_SECONDS: float = float(os.environ.get("POST_EVENT_SECONDS", "5.0"))
     EVENT_CLIP_FPS: float = float(os.environ.get("EVENT_CLIP_FPS", "15.0"))
 
-    # Notification settings (all configured via environment variables)
+    # Notification settings
     NOTIFICATION_TEST_MODE: bool = (
         os.environ.get("NOTIFICATION_TEST_MODE", "false").lower() == "true"
     )
@@ -126,7 +143,9 @@ class Config:
 
     ALARM_ENABLED: bool = os.environ.get("ALARM_ENABLED", "true").lower() == "true"
     ALARM_FREQUENCY_HZ: int = int(os.environ.get("ALARM_FREQUENCY_HZ", "880"))
-    ALARM_DURATION_SECONDS: float = float(os.environ.get("ALARM_DURATION_SECONDS", "1.5"))
+    ALARM_DURATION_SECONDS: float = float(
+        os.environ.get("ALARM_DURATION_SECONDS", "1.5")
+    )
 
     # CORS settings
     CORS_ORIGINS: list = [

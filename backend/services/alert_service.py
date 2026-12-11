@@ -1,3 +1,4 @@
+
 """
 Alert generation and management service.
 
@@ -19,7 +20,6 @@ else:
 
 logger = logging.getLogger(__name__)
 
-_ALERTS_FILE: str = os.path.join(Config.RESULTS_FOLDER, "alerts.json")
 _ALERTS_LOCK = threading.Lock()
 
 
@@ -30,6 +30,7 @@ def _alerts_file_path() -> str:
 def _ensure_file() -> None:
     os.makedirs(Config.RESULTS_FOLDER, exist_ok=True)
     path = _alerts_file_path()
+
     if not os.path.isfile(path):
         with open(path, "w", encoding="utf-8") as fh:
             json.dump([], fh)
@@ -38,6 +39,7 @@ def _ensure_file() -> None:
 def _load_alerts() -> List[Dict]:
     _ensure_file()
     path = _alerts_file_path()
+
     with open(path, "r", encoding="utf-8") as fh:
         try:
             data = json.load(fh)
@@ -50,14 +52,16 @@ def _save_alerts(alerts: List[Dict]) -> None:
     _ensure_file()
     path = _alerts_file_path()
     tmp_path = f"{path}.tmp"
+
     with open(tmp_path, "w", encoding="utf-8") as fh:
         json.dump(alerts, fh, indent=2, default=str)
+
     os.replace(tmp_path, path)
 
 
-# ------------------------------------------------------------------ #
+# ------------------------------------------------------------------
 # Public API
-# ------------------------------------------------------------------ #
+# ------------------------------------------------------------------
 
 def generate_alert(
     detection_id: str,
@@ -77,12 +81,12 @@ def generate_alert(
     clip_status: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Create a new structured alert/event record and persist it atomically.
+    Create a structured alert and persist it atomically.
 
-    Maintains full backward compatibility with existing alert APIs while
-    recording real-time incident metadata (camera, threshold, consecutive
-    clips, notification status, and saved video clip path).
+    Supports both uploaded-video detections and real-time incidents.
+    Confidence may be None for uncalibrated detections.
     """
+
     resolved_id = event_id or str(uuid.uuid4())
     resolved_camera = camera_id or source or filename
     resolved_threshold = (
@@ -126,19 +130,34 @@ def generate_alert(
         alerts.insert(0, alert)
         _save_alerts(alerts)
 
-    logger.info("Alert %s generated: %s (%s)", alert["id"], detection_class, alert["severity"])
+    logger.info(
+        "Alert %s generated: %s (%s)",
+        alert["id"],
+        detection_class,
+        alert["severity"],
+    )
+
     return alert
 
 
-def update_alert(alert_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Update fields on an existing persisted alert record."""
+def update_alert(
+    alert_id: str,
+    updates: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """Update fields on an existing persisted alert."""
+
     with _ALERTS_LOCK:
         alerts = _load_alerts()
+
         for alert in alerts:
-            if alert.get("id") == alert_id or alert.get("event_id") == alert_id:
+            if (
+                alert.get("id") == alert_id
+                or alert.get("event_id") == alert_id
+            ):
                 alert.update(updates)
                 _save_alerts(alerts)
                 return alert
+
     return None
 
 
@@ -146,76 +165,120 @@ def get_alerts(
     limit: int = 0,
     severity: Optional[str] = None,
 ) -> List[Dict]:
-    """
-    Retrieve alerts with optional filtering.
+    """Retrieve alerts with optional filtering."""
 
-    Args:
-        limit: Max number of alerts to return (0 = all).
-        severity: Filter by severity level.
-    """
     with _ALERTS_LOCK:
         alerts = _load_alerts()
+
     if severity:
-        alerts = [a for a in alerts if a.get("severity") == severity]
+        alerts = [
+            alert for alert in alerts
+            if alert.get("severity") == severity
+        ]
+
     if limit > 0:
         alerts = alerts[:limit]
+
     return alerts
 
 
 def get_alert(alert_id: str) -> Optional[Dict]:
     """Get a single alert by ID."""
+
     with _ALERTS_LOCK:
         alerts = _load_alerts()
+
     for alert in alerts:
-        if alert.get("id") == alert_id or alert.get("event_id") == alert_id:
+        if (
+            alert.get("id") == alert_id
+            or alert.get("event_id") == alert_id
+        ):
             return alert
+
     return None
 
 
 def acknowledge_alert(alert_id: str) -> Optional[Dict]:
     """Mark an alert as acknowledged."""
+
     with _ALERTS_LOCK:
         alerts = _load_alerts()
+
         for alert in alerts:
-            if alert.get("id") == alert_id or alert.get("event_id") == alert_id:
+            if (
+                alert.get("id") == alert_id
+                or alert.get("event_id") == alert_id
+            ):
                 alert["acknowledged"] = True
                 alert["alert_status"] = "acknowledged"
-                alert["acknowledged_at"] = datetime.now(timezone.utc).isoformat()
+                alert["acknowledged_at"] = (
+                    datetime.now(timezone.utc).isoformat()
+                )
+
                 _save_alerts(alerts)
+
                 logger.info("Alert %s acknowledged", alert_id)
                 return alert
+
     return None
 
 
 def delete_alert(alert_id: str) -> bool:
     """Delete an alert by ID."""
+
     with _ALERTS_LOCK:
         alerts = _load_alerts()
         original_len = len(alerts)
-        alerts = [a for a in alerts if a.get("id") != alert_id and a.get("event_id") != alert_id]
+
+        alerts = [
+            alert for alert in alerts
+            if (
+                alert.get("id") != alert_id
+                and alert.get("event_id") != alert_id
+            )
+        ]
+
         if len(alerts) < original_len:
             _save_alerts(alerts)
             logger.info("Alert %s deleted", alert_id)
             return True
+
     return False
 
 
 def get_alert_stats() -> Dict[str, Any]:
     """Compute aggregate alert statistics."""
+
     with _ALERTS_LOCK:
         alerts = _load_alerts()
+
     total = len(alerts)
-    acknowledged = sum(1 for a in alerts if a.get("acknowledged"))
+
+    acknowledged = sum(
+        1 for alert in alerts
+        if alert.get("acknowledged")
+    )
+
     unacknowledged = total - acknowledged
 
-    severity_counts: Dict[str, int] = {"high": 0, "medium": 0, "low": 0}
+    severity_counts: Dict[str, int] = {
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+    }
+
     type_counts: Dict[str, int] = {}
 
     for alert in alerts:
-        sev = alert.get("severity", "low")
-        severity_counts[sev] = severity_counts.get(sev, 0) + 1
-        atype = alert.get("type", "Unknown")
-        type_counts[atype] = type_counts.get(atype, 0) + 1
+        severity = alert.get("severity", "low")
+        severity_counts[severity] = (
+            severity_counts.get(severity, 0) + 1
+        )
+
+        alert_type = alert.get("type", "Unknown")
+        type_counts[alert_type] = (
+            type_counts.get(alert_type, 0) + 1
+        )
 
     return {
         "total": total,

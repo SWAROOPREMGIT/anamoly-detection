@@ -216,6 +216,7 @@ def run_two_stream_detection(video_path: str, filename: str) -> Dict[str, Any]:
         result = {
             "id": detection_id,
             "filename": filename,
+            "video_url": f"/uploads/{os.path.basename(video_path)}",
             "status": "completed",
             "model": "Two-Stream PyTorch",
             "model_loaded": model_loaded,
