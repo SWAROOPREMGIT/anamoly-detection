@@ -1,0 +1,11 @@
+Intrusion Detection Validation
+Date: 12 December 2026
+
+Video: sample_normal_patrol.mp4
+Expected: No intrusion
+Actual: No intrusion
+Frames analyzed: 15
+Events: 0
+Result: PASS
+
+Note: Positive intrusion validation is still pending.

@@ -1,4 +1,4 @@
-# Video Based Anomaly and Violence Detection: Data Pipeline & Evaluation
+﻿# Video Based Anomaly and Violence Detection: Data Pipeline & Evaluation
 Group 15, AJIET (VTU). Owner of this part: Akshay S A.
 
 ## Folder layout
@@ -44,14 +44,14 @@ Shapes: RGB `(3, 16, 112, 112)`, flow `(2, 16, 112, 112)`, label 1 = Fight, 0 = 
 
 ---
 
-# AnomalyGuard AI — Integrated Backend & Real-Time Anomaly Detection
+# AnomalyGuard AI â€” Integrated Backend & Real-Time Anomaly Detection
 
 ## Overview & Features
 
 AnomalyGuard AI combines:
 1. **Real-Time Camera Monitoring & Alerting (`abhishek-realtime-alerts`)**: Dedicated threaded USB/RTSP camera capture, bounded backpressure frame buffer, 16-frame/8-shift sliding window, deterministic Dummy mode + model adapters, consecutive-clip confidence validation, per-incident cooldown, pre/post-event MP4/AVI recording, persistent event logs, and Email/SMS/audible notifications.
 2. **Two-Stream Fight/NonFight Upload Detection (`prem`)**: Pre-trained RGB + Farneback Optical Flow ResNet-18 late-fusion classifier (`backend/models/rgb_model.pth`, `flow_model.pth`, `model_config.pth`).
-3. **Experimental Pose-Based Fall & Intrusion Prototypes (`prem`)**: MediaPipe PoseLandmarker Lite (`backend/models/pose_landmarker_lite.task`) heuristic prototypes for torso-angle/hip-drop fall detection and normalized restricted-zone intrusion detection. *(Experimental prototypes only — not validated safety-critical detectors.)*
+3. **Experimental Pose-Based Fall & Intrusion Prototypes (`prem`)**: MediaPipe PoseLandmarker Lite (`backend/models/pose_landmarker_lite.task`) heuristic prototypes for torso-angle/hip-drop fall detection and normalized restricted-zone intrusion detection. *(Experimental prototypes only â€” not validated safety-critical detectors.)*
 4. **Offline R3D-18 Training & Evaluation (`abhijith/3d-cnn`)**: PyTorch 3D ResNet-18 training, evaluation, and checkpoint verification (`backend/train_r3d.py`, `backend/r3d_inference.py`).
 5. **React + Vite Dashboard (`frontend/`)**: Live monitoring overlay, video upload analysis, event log review/acknowledgement, camera source management, and model laboratory.
 
@@ -162,13 +162,13 @@ Never hardcode credentials, API keys, or RTSP passwords in source files. Configu
 
 ## Camera, Upload & Experimental Pose API Examples
 
-- **Live Monitoring — USB Webcam (`source: "0"`)**:
+- **Live Monitoring â€” USB Webcam (`source: "0"`)**:
   ```bash
   curl -X POST http://localhost:5000/api/live/start \
     -H "Content-Type: application/json" \
     -d '{"source": "0", "camera_id": "usb-cam-0"}'
   ```
-- **Live Monitoring — RTSP Stream (`source: "rtsp://..."`)**:
+- **Live Monitoring â€” RTSP Stream (`source: "rtsp://..."`)**:
   ```bash
   curl -X POST http://localhost:5000/api/live/start \
     -H "Content-Type: application/json" \
@@ -230,6 +230,102 @@ When an anomaly exceeds `CONFIDENCE_THRESHOLD` for `CONSECUTIVE_CLIPS_REQUIRED` 
 2. **SMS (`SMSNotifier`)**: Sends a JSON POST with Bearer `SMS_API_KEY` to `SMS_GATEWAY_URL` from `SMS_FROM_NUMBER` to `SMS_TO_NUMBER`.
 3. **Audible Alarm (`AudibleAlarmNotifier`)**: Plays a non-overlapping local tone on a background thread (`winsound.Beep` on Windows or `sounddevice` elsewhere) when `ALARM_ENABLED=true`, and can be silenced via `POST /api/live/alarm/stop`.
 4. **Fault Isolation & Test Mode**: Each channel runs inside its own error boundary so an SMTP or SMS failure never blocks event clip recording or `backend/results/alerts.json` persistence. Set `NOTIFICATION_TEST_MODE=true` to mock all channels without external network calls or audio playback.
+
+- **Premswaroop's Two-Stream ResNet18 (2-class RGB + Farneback optical flow)**:
+  Place `rgb_model.pth`, `flow_model.pth`, and `model_config.pth` inside `TWO_STREAM_MODELS_DIR` and set:
+  ```bash
+  set MODEL_MODE=two_stream
+  set TWO_STREAM_MODELS_DIR=backend/models
+  ```
+## Two-Stream Model: Architecture and Evaluation (Premswaroop)
+
+### Architecture
+
+The Two-Stream model uses two independent ResNet18 branches:
+
+- **RGB Stream:** Learns visual appearance and spatial information from video frames.
+- **Optical Flow Stream:** Uses Farneback optical flow to capture movement between consecutive frames.
+
+Each stream produces class probabilities for `NonFight` and `Fight`.
+
+The predictions are combined using weighted late fusion:
+
+`Final Probability = 0.5 Ã— RGB Probability + 0.5 Ã— Optical Flow Probability`
+
+The final video prediction is obtained by averaging predictions across three temporal segments.
+
+### Model Configuration
+
+| Parameter | Value |
+|---|---|
+| Architecture | Two-Stream ResNet18 |
+| Input image size | 112 Ã— 112 |
+| RGB channels | 3 |
+| Optical Flow channels | 10 |
+| Temporal segments | 3 |
+| Fusion weights | 0.5 RGB / 0.5 Flow |
+| Classes | NonFight, Fight |
+| Device used for evaluation | CPU |
+
+### 50-Video Validation Results
+
+The model was evaluated on 50 videos:
+- 25 Fight videos
+- 25 NonFight videos
+
+| Metric | Result |
+|---|---:|
+| Accuracy | 80.00% |
+| Precision (Fight) | 75.86% |
+| Recall (Fight) | 88.00% |
+| F1-score (Fight) | 81.48% |
+
+Confusion matrix:
+
+| | Predicted NonFight | Predicted Fight |
+|---|---:|---:|
+| Actual NonFight | 18 | 7 |
+| Actual Fight | 3 | 22 |
+
+All 50 videos were processed successfully.
+
+### Individual Stream Comparison
+
+| Stream | Accuracy |
+|---|---:|
+| RGB only | 58% |
+| Optical Flow only | 86% |
+| Two-Stream Fusion (50/50) | 80% |
+
+Optical Flow performed better than RGB on this validation set, indicating that movement information was particularly useful for this dataset.
+
+### Experimental Fusion Weight Analysis
+
+Additional offline experiments explored alternative RGB and Optical Flow weights.
+
+The best observed accuracy was 88% using:
+- Candidate A: 15% RGB / 85% Optical Flow
+- Candidate B: 30% RGB / 70% Optical Flow
+
+These are exploratory results on the same 50-video validation set used for comparison and are not independent test results.
+
+The production configuration remains at 50% RGB / 50% Optical Flow.
+
+### Evaluation Files
+
+Generated reports are saved in `backend/results/`:
+
+- `two_stream_validation_50.csv`
+- `two_stream_all_streams_50.csv`
+- `fusion_weight_experiment_50.csv`
+
+Validation scripts are available in `backend/`:
+
+- `validate_two_stream.py`
+- `evaluate_streams_50.py`
+- `experiment_fusion_weights.py`
+- `compare_fusion_candidates.py`
+
 
 ## Running Automated Tests
 

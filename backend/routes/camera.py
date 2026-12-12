@@ -1,4 +1,4 @@
-"""
+﻿"""
 Camera management routes.
 
 Camera configurations are persisted in ``results/cameras.json``.

@@ -1,4 +1,4 @@
-"""
+﻿"""
 Analytics data computation service.
 
 Aggregates detection results, alert data, and model information
@@ -15,10 +15,12 @@ from typing import Any, Dict, List
 if __package__ and __package__.startswith("backend."):
     from ..config import Config
     from ..models.model_utils import get_model_info, is_model_loaded
+    from ..models import two_stream_model
     from .alert_service import get_alert_stats
 else:
     from config import Config
     from models.model_utils import get_model_info, is_model_loaded
+    import models.two_stream_model as two_stream_model
     from services.alert_service import get_alert_stats
 
 logger = logging.getLogger(__name__)
@@ -86,7 +88,7 @@ def get_summary() -> Dict[str, Any]:
 
 def get_timeline() -> Dict[str, Any]:
     """
-    Detection timeline — detections grouped by date.
+    Detection timeline â€” detections grouped by date.
 
     Returns:
         {dates: [str], counts: [int], anomaly_counts: [int], details: {date: [...]}}
@@ -122,13 +124,37 @@ def get_timeline() -> Dict[str, Any]:
 
 
 def get_model_analytics() -> Dict[str, Any]:
-    """Return model architecture info and current status."""
-    return get_model_info(
+    """Return status and configuration for both detection models."""
+
+    convlstm_info = get_model_info(
         class_labels=Config.CLASS_LABELS,
         sequence_length=Config.SEQUENCE_LENGTH,
         image_size=Config.IMAGE_SIZE,
         num_channels=Config.NUM_CHANNELS,
     )
+
+    config = two_stream_model.MODEL_CONFIG
+
+    two_stream_info = {
+        "name": "Two-Stream ResNet18",
+        "framework": "PyTorch",
+        "loaded": (
+            two_stream_model.RGB_MODEL is not None
+            and two_stream_model.FLOW_MODEL is not None
+        ),
+        "device": str(two_stream_model.DEVICE),
+        "rgb_loaded": two_stream_model.RGB_MODEL is not None,
+        "flow_loaded": two_stream_model.FLOW_MODEL is not None,
+        "classes": config.get("classes", []) if config else [],
+        "image_size": config.get("image_size") if config else None,
+        "flow_channels": config.get("flow_channels") if config else None,
+        "fusion_weights": config.get("fusion_weights", []) if config else [],
+    }
+
+    return {
+        "convlstm": convlstm_info,
+        "two_stream": two_stream_info,
+    }
 
 
 def get_performance() -> Dict[str, Any]:

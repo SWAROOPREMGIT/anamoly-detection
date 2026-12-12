@@ -1,4 +1,4 @@
-"""
+﻿"""
 Detection orchestration service.
 
 Coordinates video processing, model inference, result persistence,
@@ -75,17 +75,17 @@ def run_detection(video_path: str, filename: str) -> Dict[str, Any]:
     start_time = time.time()
 
     try:
-        # Step 1 — video processing
+        # Step 1 â€” video processing
         sequences, video_info = process_video(
             video_path,
             sequence_length=Config.SEQUENCE_LENGTH,
             image_size=Config.IMAGE_SIZE,
         )
 
-        # Step 2 — inference
+        # Step 2 â€” inference
         raw_predictions = predict(sequences, Config.CLASS_LABELS)
 
-        # Step 3 — aggregate (majority vote weighted by confidence)
+        # Step 3 â€” aggregate (majority vote weighted by confidence)
         class_scores: Dict[str, float] = {lbl: 0.0 for lbl in Config.CLASS_LABELS}
         for pred in raw_predictions:
             for lbl, prob in pred["all_probabilities"].items():
@@ -120,7 +120,7 @@ def run_detection(video_path: str, filename: str) -> Dict[str, Any]:
             "per_sequence_predictions": raw_predictions,
         }
 
-        # Step 4 — alert generation
+        # Step 4 â€” alert generation
         if dominant_class in Config.ANOMALY_CLASSES and dominant_confidence > Config.CONFIDENCE_THRESHOLD:
             alert = generate_alert(
                 detection_id=detection_id,
@@ -130,11 +130,11 @@ def run_detection(video_path: str, filename: str) -> Dict[str, Any]:
             )
             result["alert_id"] = alert["id"]
 
-        # Step 5 — persist
+        # Step 5 â€” persist
         _save_result(result)
 
         logger.info(
-            "Detection %s completed in %.2fs — %s (%.2f)",
+            "Detection %s completed in %.2fs â€” %s (%.2f)",
             detection_id, elapsed, dominant_class, dominant_confidence,
         )
         return result
