@@ -1,6 +1,6 @@
-
+﻿
 """
-Detection routes — video upload, processing, and result management.
+Detection routes â€” video upload, processing, and result management.
 """
 
 import logging

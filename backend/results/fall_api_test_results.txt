@@ -1,0 +1,17 @@
+Fall Detection API Integration Tests
+Date: 12 December 2026
+
+1. Fall sample: 20240912_101331.mp4
+Expected: Fall
+Actual: Fall
+Frames analyzed: 19
+Result: PASS
+
+2. Normal sample: B_D_0001.mp4
+Expected: No_Fall
+Actual: No_Fall
+Frames analyzed: 50
+Result: PASS
+
+Endpoint: POST /api/detection/fall
+Model: MediaPipe PoseLandmarker Lite

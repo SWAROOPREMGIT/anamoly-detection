@@ -81,7 +81,7 @@ def create_app() -> Flask:
     except Exception as exc:
         logger.warning("Could not initialize model at startup: %s", exc)
 
-    # Load PyTorch Two-Stream models (gracefully handles absence of weights)
+    # Load PyTorch Two-Stream models
     logger.info("Initializing Two-Stream PyTorch models...")
     try:
         two_stream_status = two_stream_model.load_two_stream_models(
@@ -109,19 +109,30 @@ def create_app() -> Flask:
     def system_status():
         """High-level system status endpoint."""
         convlstm_loaded = is_model_loaded()
+
         two_stream_loaded = (
             two_stream_model.RGB_MODEL is not None
             and two_stream_model.FLOW_MODEL is not None
         )
+
         any_trained_loaded = convlstm_loaded or two_stream_loaded
+
         return jsonify({
             "status": "online",
             "model_loaded": any_trained_loaded,
             "convlstm_loaded": convlstm_loaded,
             "two_stream_loaded": two_stream_loaded,
-            "model_mode": Config.MODEL_MODE,
-            "dummy_mode": Config.MODEL_MODE == "dummy",
-            "live_ready": any_trained_loaded or Config.MODEL_MODE == "dummy",
+            "model_mode": (
+                "two_stream" if two_stream_loaded
+                else Config.MODEL_MODE
+            ),
+            "dummy_mode": (
+                Config.MODEL_MODE == "dummy"
+                and not any_trained_loaded
+            ),
+            "live_ready": (
+                any_trained_loaded or Config.MODEL_MODE == "dummy"
+            ),
             "monitoring_active": _monitor.active,
             "classes_supported": Config.CLASS_LABELS,
             "timestamp": datetime.now(timezone.utc).isoformat(),
