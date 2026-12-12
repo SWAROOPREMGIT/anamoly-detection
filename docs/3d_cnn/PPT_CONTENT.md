@@ -13,7 +13,7 @@ Speaker note. Explain that each clip has one dataset label. Short and ambiguous 
 ## 2. Data and methodology
 
 - RWF-2000 uses 1,600 training and 400 held-out clips in its published 80/20 partition.
-- The team uses the held-out partition for validation and checkpoint selection.
+- The team uses all 400 held-out clips for validation and checkpoint selection. The approved train view contains 1,594 clips after excluding six exact overlaps.
 - Sample 16 RGB frames and resize to 112 × 112. Apply Kinetics-400 channel statistics.
 - Use the shared augmentation on the training split. Check decoding and exact duplicate files.
 
@@ -30,7 +30,7 @@ Graphic. Use the architecture diagram in [README.md](README.md). [R3D research](
 
 ## 4. Training and checkpoint selection
 
-- Warm up the classifier for two epochs, then fine-tune `layer4`.
+- Train the head for two epochs, then fine-tune `layer4` for two epochs on Apple M3 MPS.
 - Use raw logits with cross-entropy, AdamW and learning rate `10^-4`.
 - Control overfitting with dropout `0.3`, weight decay, training augmentation, and early stopping.
 - Select `best.pt` by validation Fight F1 and loss. Resume from `last.pt`.
@@ -41,25 +41,25 @@ Speaker note. Explain that a full model checkpoint includes the optimizer and le
 
 | Configuration | Accuracy | Fight precision | Fight recall | Fight F1 | AUC |
 | --- | --- | --- | --- | --- | --- |
-| Pretrained + `layer4` fine-tuning | Pending | Pending | Pending | Pending | Pending |
+| Pretrained R3D-18, epoch 4 of 4 | 83.75% | 87.29% | 79.00% | 82.94% | 0.9244 |
 | Random initialization | Pending | Pending | Pending | Pending | Pending |
 | Pretrained frozen backbone | Pending | Pending | Pending | Pending | Pending |
 | Two-stream team model | Team result pending | Team result pending | Team result pending | Team result pending | Team result pending |
 
-Speaker note. Control seed, batch settings and validation split. Fill this table using completed RWF-2000 runs. Add the training-history and confusion-matrix plots from the selected checkpoint when they are available.
+Speaker note. Fight is the positive class, with threshold 0.5. On 400 validation clips the confusion matrix was TN 177, FP 23, FN 42, TP 158. Use the confusion matrix, ROC and learning curves from the aggregate bundle. The Two-Stream comparison needs the same validation manifest and training-provenance check.
 
 ## 6. Engineering verification and latency
 
 - CPU smoke test verified pretrained initialization, training, resume and export.
 - Apple M3 GPU smoke test verified a `layer4` update with AdamW.
 - Synthetic FP32 forward median, batch 1, was **223.49 ms CPU** and **141.28 ms MPS** on this machine.
-- Real-clip decoding time and RWF-2000 inference timing are pending.
+- Trained R3D-18 on real validation inputs measured 152.50 ms median forward, 157.80 ms P95 forward, and 80.09 ms median decode and preprocessing on MPS.
 
-Speaker note. The timing used five warm-ups and 25 measured passes with the same checkpoint and generated input. Describe the measurement as offline model-forward time.
+Speaker note. Both forward benchmarks used five warm-ups and 25 measured passes. The trained-model run repeated one authorized input. The separate decode benchmark used 20 authorized validation clips.
 
 ## 7. Limitations and conclusion
 
 - Labels are uncertain and can be affected by camera shake, occlusion or ordinary rapid motion.
 - A short event can fall between the sampled frames.
 - The same validation split supports model selection and comparison. Independent testing is a separate milestone.
-- The implementation passed generated-input verification. The next research milestone is the authorized RWF-2000 evaluation and shared comparison.
+- The four-epoch real-data baseline is complete. The longer reference schedule, Two-Stream comparison and independent testing are follow-up research.

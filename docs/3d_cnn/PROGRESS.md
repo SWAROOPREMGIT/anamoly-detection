@@ -55,6 +55,17 @@
 
 ## Phase 11 · Branch handoff
 
-- Work is on `abhijith/3d-cnn`. Implementation and tests are in local commit `671689a`. The [handoff](HANDOFF.md) gives the push and draft pull-request commands and checkpoint sharing process.
+- Work is on `abhijith/3d-cnn`. Implementation and tests are in local commit `671689a`. The branch was later merged into main through PR #4.
 - Checked staged changes with `git diff --cached --check` and verified that artifacts and the virtual environment are ignored. Legacy and package-mode RGB imports worked. The existing ConvLSTM metadata still describes four classes. The original Finder metadata remains local.
-- Resume the research milestone by setting `RWF_DATASET_DIR` to the authorized team dataset, then running `python -m backend.r3d_data --dataset-root "$RWF_DATASET_DIR"`. Follow with the pretrained baseline command from the README and retain its best and last checkpoints.
+- Real-data training was pending the authorized team dataset at this stage.
+
+## December 12 · RWF-2000 validation follow-up
+
+- Fetched main through `f617620` and created `abhijith/r3d18-evaluation` in a separate worktree. Confirmed PRs #4 and #5 had merged. The frontend, shared R3D-18 implementation, and teammate modules were kept out of the evaluation diff.
+- Found the team ZIP and extracted dataset in the original workspace. Inspected disk and archive metadata before using the existing extracted files. The volume reported 23–28 GiB free during preflight. `python -m backend.r3d_data --dataset-root "$RWF_DATASET_DIR"` found a cross-split duplicate. A full byte scan found six cross-split NonFight pairs, five additional same-class train copies and no label conflicts across exact matches. The user approved the local 1,594/400 symlink view. The [audit](RWF2000_DATA_AUDIT.md) documents the source and final fingerprints. The reproduction helper produced the identical manifests.
+- The decoder accepted every original train and validation clip. The authorized view passed the trainer's full preflight. Checked RGB tensors and normalization, loaded the prior synthetic checkpoint, and ran `python -m pytest -ra -q -p no:cacheprovider tests/test_r3d_model.py tests/test_r3d_training.py tests/test_r3d_data.py tests/test_r3d_inference.py` with native Metal access. **23 passed, 1 CUDA skipped**. `python -m pip check` passed.
+- Timed real clips before training on the 8 GiB Mac. Batch size 4 with one worker measured about 2.8 clips/s in head training, 3.0 in partial fine-tuning and 2.6 in validation in the short timing pilot. Used a four-epoch cap after that pilot. The trainer completed 4 epochs in 32.6 minutes of epoch time. The [results](RWF2000_RESULTS.md) list the exact configuration, reproduction commands and measured resource estimates.
+- `backend.evaluate_r3d` scored all 400 validation clips on MPS. Recomputed metrics from the complete matching set of pseudonymous IDs and probabilities. Epoch 4 measured 83.75% accuracy, 87.29% Fight precision, 79.00% Fight recall, 82.94% Fight F1, and 0.9244 ROC AUC. Both full checkpoints reloaded. The portable checkpoint reproduced probabilities on one real validation clip per class on CPU.
+- Ran the real-video benchmark and exported aggregate figures, normalized experiment metadata and model comparison inputs locally. The [handoff](HANDOFF.md) lists the prepared artifacts and the protocol for Premswaroop and Akshay.
+- The training command completed in 38.0 minutes with 2.78 GiB peak process RSS. Observed epoch durations project to about 2.8 hours for the 20-epoch reference schedule without early stopping, before auditing and export.
+- Inspected the three generated plots, checked the aggregate ZIP and its checksums, and verified that the existing Model Laboratory parser accepts the measured validation JSON. Prepared a shareable inference checkpoint separately from the full resume checkpoints.
