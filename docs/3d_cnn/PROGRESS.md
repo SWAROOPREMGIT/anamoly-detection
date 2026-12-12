@@ -69,3 +69,9 @@
 - Ran the real-video benchmark and exported aggregate figures, normalized experiment metadata and model comparison inputs locally. The [handoff](HANDOFF.md) lists the prepared artifacts and the protocol for Premswaroop and Akshay.
 - The training command completed in 38.0 minutes with 2.78 GiB peak process RSS. Observed epoch durations project to about 2.8 hours for the 20-epoch reference schedule without early stopping, before auditing and export.
 - Inspected the three generated plots, checked the aggregate ZIP and its checksums, and verified that the existing Model Laboratory parser accepts the measured validation JSON. Prepared a shareable inference checkpoint separately from the full resume checkpoints.
+
+## Final handoff verification
+
+- Recomputed the five evaluation metrics and confusion matrix from all 400 predictions. The validation manifest and the documented timings match the recorded JSON. Reproduced the approved training and validation view in a fresh directory.
+- The portable checkpoint SHA-256 matched, and every weight tensor and buffer matched `best.pt`. The ZIP passed its archive integrity check, and the 12 payload files matched its embedded SHA-256 manifest.
+- Reran the four R3D test modules with native Metal access. **23 passed, 1 CUDA skipped, 0 failed** in 31.77 seconds. These tests use software fixtures. The real-data measurements come from the completed four-epoch baseline.

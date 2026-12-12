@@ -56,4 +56,4 @@ python -m backend.train_r3d --resume "$R3D_RUN/last.pt" --epochs 20 \
   --dataset-root "$RWF_VIEW" --device cuda --amp on --workers 2
 ```
 
-The resume command verifies both saved fingerprints. Device and precision changes can affect numeric reproducibility. The 400-clip validation digest is `eac8f28def37d130724106a7711d619041ac69cdef4ecf6bde6c761be04aa317`. See [HANDOFF.md](HANDOFF.md) for the portable weights, local figures, and the protocol to compare with Two-Stream. Random initialization, frozen-backbone and independent test results are outside this run.
+The resume command verifies both saved fingerprints. Device and precision changes can affect numeric reproducibility. The 400-clip validation digest is `eac8f28def37d130724106a7711d619041ac69cdef4ecf6bde6c761be04aa317`. See [HANDOFF.md](HANDOFF.md) for the portable weights, local figures, and the protocol to compare with Two-Stream. Independent testing, the Two-Stream comparison, and the 20-epoch reference run remain pending.
