@@ -4,6 +4,10 @@ Abhijith · Group 15 · AJ Institute of Engineering and Technology (VTU)
 
 A 2D convolution looks for patterns across the height and width of one image. A 3D convolution spans height, width, and several frames. It can learn both what an object looks like and how the scene changes over time. This module assigns one of two benchmark labels to each short RGB clip.
 
+## Measured benchmark
+
+The [RWF-2000 results](RWF2000_RESULTS.md) document the completed four-epoch MPS run and its selected checkpoint. See the [dataset audit](RWF2000_DATA_AUDIT.md) for the approved training view. It excludes six overlapping training copies and retains the full 400-clip validation partition. Use the report's commands to reproduce this run.
+
 ## Architecture and inputs
 
 ```mermaid
@@ -63,7 +67,7 @@ python -c 'import torch; print(torch.__version__, torch.version.cuda); assert to
 
 ## Dataset audit and training
 
-Set `RWF_DATASET_DIR` to the team's authorized copy with `train/{NonFight,Fight}` and `val/{NonFight,Fight}`. These are the two supplied partitions. The shared loader accepts `.avi` and `.mp4`. The paper describes an 80/20 split of 2,000 clips. This project uses the supplied `val` folder for checkpoint selection and reports its scores as validation results. [Cheng et al., RWF-2000 data collection](https://arxiv.org/html/1911.05913v3#S3.SS1)
+Set `RWF_DATASET_DIR` to an authorized audited copy with `train/{NonFight,Fight}` and `val/{NonFight,Fight}`. For the December 2026 team release, use the [approved local view](RWF2000_DATA_AUDIT.md) as the dataset root. These are the two supplied partitions. The shared loader accepts `.avi` and `.mp4`. The paper describes an 80/20 split of 2,000 clips. This project uses the supplied `val` folder for checkpoint selection and reports its scores as validation results. [Cheng et al., RWF-2000 data collection](https://arxiv.org/html/1911.05913v3#S3.SS1)
 
 ```bash
 export RWF_DATASET_DIR="/absolute/path/to/team/RWF-2000"
@@ -114,7 +118,7 @@ The benchmark warms up the model and synchronizes accelerator work before record
 ## Generated-input verification
 
 ```bash
-python -m pytest -ra -q tests
+python -m pytest -ra -q tests/test_r3d_*.py
 python -m backend.train_r3d --synthetic --no-pretrained --device cpu \
   --epochs 1 --batch-size 1 --accumulate 2 --run-dir artifacts/r3d18/smoke
 python -m backend.evaluate_r3d --checkpoint artifacts/r3d18/smoke/best.pt --device cpu
@@ -122,6 +126,6 @@ python -m backend.benchmark_r3d --checkpoint artifacts/r3d18/smoke/best.pt --dev
 python -m backend.r3d_reports --source synthetic_smoke --out artifacts/r3d18/smoke-comparison.csv
 ```
 
-`synthetic_smoke` exercises the code with generated colored noise. Its classification scores measure fixture behavior only. The tests also generate short videos to verify shared decoding, augmentation, class mapping and split checks. Use `python -m pytest -ra -q tests` for the R3D suite. The existing `src/test_*.py` files are standalone, dataset-dependent scripts.
+`synthetic_smoke` exercises the code with generated colored noise. Its classification scores measure fixture behavior only. The tests also generate short videos to verify shared decoding, augmentation, class mapping and split checks. Use `python -m pytest -ra -q tests/test_r3d_*.py` for the R3D suite. The existing `src/test_*.py` files are standalone, dataset-dependent scripts.
 
 [Experiments](EXPERIMENTS.md) · [Model card](MODEL_CARD.md) · [Handoff](HANDOFF.md) · [Progress](PROGRESS.md)

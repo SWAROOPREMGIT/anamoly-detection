@@ -1,34 +1,42 @@
 # Team handoff
 
-## Run the module
+## What to share
 
-Use the isolated environment and train, resume and evaluation commands in [README.md](README.md). The real-data milestone starts once the team provides its authorized RWF-2000 copy. Record the validation manifest and compare it with the two-stream run before aggregating scores.
+The four-epoch R3D-18 run on the authorized team benchmark is documented in [RWF2000_RESULTS.md](RWF2000_RESULTS.md). The [dataset audit](RWF2000_DATA_AUDIT.md) records the approved training view and split fingerprints.
+
+Local outputs are under `artifacts/r3d18/rwf2000-2026-12-12/` in the original checkout.
+
+| File | Use |
+| --- | --- |
+| `team-handoff/r3d18-aggregate-results.zip` | Start here for the report, evaluation JSON, full experiment configuration, training history, manifest digests, confusion matrix, ROC and training curves. |
+| `team-handoff/r3d18-inference.pt` | Portable model weights for offline predictions. Share through team-approved restricted storage together with `team-handoff/CHECKPOINT_SHA256`. |
+| `baseline/best.pt` and `baseline/last.pt` | Full checkpoints with optimizer and scheduler state. Keep both for checkpoint recovery or continuing the run. |
+| `baseline/evaluation/predictions.csv` | Pseudonymous per-clip probabilities for restricted, paired validation checks. The aggregate bundle contains the approved summary. |
+| `duplicate-details.private.json` | Exact overlap list for Akshay to verify and resolve in later dataset releases. Keep it with the dataset access group. |
+
+The portable checkpoint carries the selected checkpoint ID, epoch, weights, and preprocessing metadata. It reproduces the full best checkpoint's probabilities and can run inference without the original Kinetics cache. The included `model-lab-evaluation.json` can be imported through the existing Model Laboratory to view the same validation metrics and plots.
+
+## Offline inference
 
 ```python
+import torch
+
 from backend.r3d_inference import R3DPredictor
+from src.preprocess import preprocess_clip, read_video
 
-predictor = R3DPredictor("artifacts/r3d18/baseline/best.pt", device="auto")
-predictions = predictor.predict(clips)
+predictor = R3DPredictor("r3d18-inference.pt", device="auto")
+clip = torch.from_numpy(preprocess_clip(read_video("/path/to/authorized-clip.avi")))
+predictions = predictor.predict(clip)
 ```
 
-`clips` is a normalized `torch.float32` tensor shaped `(3, 16, 112, 112)` or `(B, 3, 16, 112, 112)`. Preprocess authorized offline video paths with `src.preprocess.read_video` and `src.preprocess.preprocess_clip` or load them through the shared RGB dataset. Each prediction contains `class_index`, `label`, `probability`, and a `probabilities` mapping. For evaluation use `predictor.probabilities(clips)`, which returns a `(B, 2)` CPU tensor in `NonFight, Fight` order. Check `predictor.device` for the resolved execution device.
+The predictor also accepts a batch shaped `(B, 3, 16, 112, 112)`. `predictor.probabilities(clips)` returns `(B, 2)` in `NonFight, Fight` order. Check `predictor.device` for the actual execution device. Reproduction and resume commands are in [RWF2000_RESULTS.md](RWF2000_RESULTS.md) and [README.md](README.md).
 
-## Compare with the two-stream run
+## Compare with Premswaroop's Two-Stream model
 
-Use `ground_truth`, `predicted_class`, and `prob_fight` from `predictions.csv` with the shared evaluator. `prob_nonfight` is also exported. Join per-clip predictions on `sample_id`, the first 24 hexadecimal characters of SHA-256 of the split-relative POSIX path such as `val/<class>/<filename>`. Generate IDs from the same manifest. They are pseudonymous join keys for an approved shared dataset. The filenames are omitted from the prediction export. Use `evaluation.json` to verify `source`, split digest, class mapping, configuration and `checkpoint_id` before combining runs.
+1. Verify the same 400 validation videos and manifest SHA-256 `eac8f28def37d130724106a7711d619041ac69cdef4ecf6bde6c761be04aa317`. Use clip-level probabilities with one row per video. Keep each model's documented inference preprocessing.
+2. Record each checkpoint's training data provenance. For a leakage-controlled comparison, both models need to exclude the six overlaps from training. The approved train digest is `095b5a91d6724fa10d57ef03ccecda2aebd0ae9a134733d38a881dc9247c6924`. Report any comparison from an unreconciled training split with that qualification.
+3. Map `NonFight` to 0 and `Fight` to 1. Record the Two-Stream checkpoint and its RGB and flow fusion weights with the comparison. The weights were 0.50 and 0.50 at `f617620` and changed to 0.30 and 0.70 at `11f0d25`. The offline processor averages fused probabilities across three segments for each clip. Its model expects 10 channels per flow segment. The included `(2, 16, 112, 112)` cache uses a different format.
+4. Score Fight at `P(Fight) >= 0.5`. Compute Fight precision, recall and F1 with zero-division set to zero. Compute ROC AUC from unthresholded Fight probabilities. Use `src.evaluate.evaluate(y_true, y_prob, threshold=0.5)` for the same definitions. The confusion matrix places actual labels on rows and predictions on columns.
+5. For paired analysis on the approved corpus, generate IDs with `backend.r3d_data.sample_id`. It takes the first 24 hex characters of SHA-256 of the dataset-root-relative POSIX path including the split. Join locally on `sample_id`, then verify all 400 ground-truth labels agree. Use the same hardware, precision, batch size, warm-up, and timing scope for any latency comparison.
 
-## Share a trained checkpoint
-
-Use a team-approved restricted storage location for `best.pt`, `last.pt` and `experiment.json`. Include the matching validation evidence, the `checkpoint_id` from `evaluation.json`, the Git commit hash, the data manifest digest and the environment versions. With `best.pt`, another teammate can run inference without downloading Kinetics weights. For resume, retain both checkpoint files in the same directory. Before sharing logs, review any local dataset paths recorded in configuration.
-
-Checkpoints, videos, virtual environments, caches and credentials belong outside the contribution commits. The source tree uses `artifacts/r3d18/` for local generated outputs. Run commands and checklists are in [PROGRESS.md](PROGRESS.md).
-
-## Push the branch and open a draft pull request
-
-```bash
-git status --short --branch
-git push -u origin abhijith/3d-cnn
-gh pr create --draft --base main --head abhijith/3d-cnn \
-  --title "Add offline R3D-18 video classification" \
-  --body "Adds R3D-18 training, checkpointing, evaluation, inference and benchmarking. CPU and MPS verification used generated inputs. RWF-2000 training is pending the team dataset."
-```
+The validation split was used to select the R3D-18 checkpoint. An unbiased assessment requires an independent test set with disjoint source footage.
