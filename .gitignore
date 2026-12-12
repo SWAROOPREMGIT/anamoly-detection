@@ -12,3 +12,7 @@ results/*.png
 src_old/
 __pycache__/
 *.py[cod]
+
+backend/results/*.json
+results/*.avi
+frontend/node_modules/
