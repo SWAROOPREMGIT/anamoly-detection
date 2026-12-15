@@ -32,7 +32,7 @@ Accuracy gives the fraction of correct predictions. Fight precision measures how
 | --- | --- |
 | Generated-input engineering checks | Pretrained CPU training and resume completed. A pretrained `layer4` fine-tuning epoch completed on the Apple M3 GPU. |
 | Authorized RWF-2000 validation | 83.75% accuracy, 87.29% Fight precision, 79.00% Fight recall, 82.94% Fight F1, and 0.9244 ROC AUC. Best at epoch 4 of 4. |
-| R3D-18 versus two-stream comparison | Pending predictions against the same validation manifest. |
+| R3D-18 versus two-stream comparison | Completed on the shared 400-clip validation manifest. Two-Stream production 30:70 reached 79.50% accuracy, 77.31% Fight precision, 83.50% recall, 80.29% F1 and 0.8768 AUC; R3D-18 reached 83.75%, 87.29%, 79.00%, 82.94% and 0.9244. |
 | Real-video MPS timing | 152.50 ms median forward, 157.80 ms P95 forward, and 80.09 ms median decode and preprocessing. At batch size 1, forward throughput was 6.57 clips/s. |
 
 Of 400 validation clips, 177 NonFight and 158 Fight clips were classified correctly. There were 23 false positives and 42 false negatives. The trained checkpoint timings used five warm-ups and 25 synchronized repetitions with one real validation clip per forward batch. Decode and preprocessing were measured separately across 20 clips. See [RWF2000_RESULTS.md](RWF2000_RESULTS.md) for the epoch history, metric definitions and manifest. The plots are in the bundle listed in [HANDOFF.md](HANDOFF.md).
@@ -41,4 +41,4 @@ Of 400 validation clips, 177 NonFight and 158 Fight clips were classified correc
 
 Fast ordinary movements, camera motion, occlusion and short events between sampled frames can cause classification errors. The validation data also influences model selection, so generalization needs a separate held-out evaluation. Use the prediction scores for offline research comparisons and interpret differences alongside the confusion matrix and dataset provenance.
 
-The four-epoch benchmark produced a trained checkpoint and a verified evaluation export. The Two-Stream comparison requires the matching validation manifest and documented training provenance. The 20-epoch schedule, controlled initialization and freezing comparisons, and independent generalization testing remain follow-up experiments.
+The four-epoch benchmark produced a trained checkpoint and a verified evaluation export. The validation-level Two-Stream comparison is summarized in [TWO_STREAM_COMPARISON.md](TWO_STREAM_COMPARISON.md); the Two-Stream training-split provenance is not recorded in this repository, so a leakage-controlled comparison still requires that confirmation. The 20-epoch schedule, controlled initialization and freezing comparisons, and independent generalization testing remain follow-up experiments.

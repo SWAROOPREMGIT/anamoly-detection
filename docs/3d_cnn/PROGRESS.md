@@ -75,3 +75,10 @@
 - Recomputed the five evaluation metrics and confusion matrix from all 400 predictions. The validation manifest and the documented timings match the recorded JSON. Reproduced the approved training and validation view in a fresh directory.
 - The portable checkpoint SHA-256 matched, and every weight tensor and buffer matched `best.pt`. The ZIP passed its archive integrity check, and the 12 payload files matched its embedded SHA-256 manifest.
 - Reran the four R3D test modules with native Metal access. **23 passed, 1 CUDA skipped, 0 failed** in 31.77 seconds. These tests use software fixtures. The real-data measurements come from the completed four-epoch baseline.
+
+## December 15 - Two-Stream validation comparison
+
+- Preserved the 50:50 reference predictions in `results/twostream_preds.npy` and `.csv`, generated the production 30:70 export in `results/twostream_preds_3070.npy` and `.csv`, and recorded both metric sets in `results/twostream_metrics_comparison.csv`.
+- Both exports validated on the shared 400-clip manifest with shape `(2, 400)`, matching labels, probabilities in `[0, 1]` and no NaN. Both matched the corresponding columns of the 50-clip reference CSV.
+- On 400 validation clips at threshold 0.5: 50:50 reference reached 78.50% accuracy, 75.68% Fight precision, 84.00% recall, 79.62% F1 and 0.8626 AUC; production 30:70 reached 79.50%, 77.31%, 83.50%, 80.29% and 0.8768. Excluding the six overlap-masked validation clips left the F1 scores unchanged and changed accuracy to 78.17% and 79.19%.
+- Recorded the validation-level R3D-18 versus Two-Stream comparison in [TWO_STREAM_COMPARISON.md](TWO_STREAM_COMPARISON.md) and updated the report, slides and handoff summaries. Two-Stream training-split provenance still needs confirmation before claiming a leakage-controlled comparison.
