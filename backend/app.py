@@ -16,6 +16,7 @@ if __package__ == "backend":
     from .config import Config
     from .models import two_stream_model
     from .models.model_utils import is_model_loaded, load_model
+    from .routes.account import account_bp
     from .routes.alerts import alerts_bp
     from .routes.analytics import analytics_bp
     from .routes.camera import camera_bp
@@ -25,6 +26,7 @@ else:
     from config import Config
     import models.two_stream_model as two_stream_model
     from models.model_utils import is_model_loaded, load_model
+    from routes.account import account_bp
     from routes.alerts import alerts_bp
     from routes.analytics import analytics_bp
     from routes.camera import camera_bp
@@ -67,6 +69,17 @@ def create_app() -> Flask:
     app.register_blueprint(analytics_bp)
     app.register_blueprint(camera_bp)
     app.register_blueprint(live_bp)
+    app.register_blueprint(account_bp)
+
+    # Optional personal accounts: failure here must never stop the app.
+    try:
+        if __package__ == "backend":
+            from .services.account_service import init_db
+        else:
+            from services.account_service import init_db
+        init_db()
+    except Exception as exc:
+        logger.warning("Could not initialize optional account storage: %s", exc)
 
     # Initialize the configured anomaly detection model
     logger.info("Initializing anomaly detection model...")

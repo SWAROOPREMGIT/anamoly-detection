@@ -417,6 +417,9 @@ class LivePipeline:
             if alert_record is not None:
                 self._latest_alert = alert_record
 
+        if alert_record is not None:
+            self._dispatch_personal_notifications(alert_record)
+
         camera_status = self._capture.status if self._capture else "disconnected"
         result: Dict[str, Any] = {
             "frame": clip.end_frame,
@@ -445,6 +448,17 @@ class LivePipeline:
             "clip_path": alert_record.get("clip_path") if alert_record else None,
         }
         self.push_result(result)
+
+    def _dispatch_personal_notifications(self, alert: Dict[str, Any]) -> None:
+        """Fan out an alert to associated accounts; never affects monitoring."""
+        try:
+            if __package__ and __package__.startswith("backend."):
+                from .account_service import notify_camera_alert
+            else:
+                from services.account_service import notify_camera_alert
+            notify_camera_alert(alert)
+        except Exception:
+            logger.warning("Personal notification dispatch failed.", exc_info=True)
 
     def _inference_loop(self) -> None:
         """Worker thread: consume buffered frames -> sliding window -> model -> alerts."""

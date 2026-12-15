@@ -40,6 +40,14 @@
 .breadcrumb-root, .breadcrumb-separator { color: var(--muted); }
 .topbar-divider { width: 1px; height: 18px; background: var(--border); }
 .topbar .status { background: transparent; }
+.notification-bell { position: relative; }
+.notification-badge {
+  position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 999px; background: var(--danger); color: var(--bg);
+  font-size: 10px; font-weight: 650; line-height: 16px; text-align: center;
+}
+.notification-unread td { background: var(--surface); }
+.notification-unread td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .mobile-menu { display: none; }
 .main-content { max-width: 1516px; margin: 0 auto; padding: 31px var(--shell-pad) 48px; scroll-margin-top: var(--topbar); }
 .main-content:focus { outline: none; }
