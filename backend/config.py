@@ -22,6 +22,8 @@ class Config:
         "SECRET_KEY", "anomaly-detection-secret-key-2024"
     )
     DEBUG: bool = os.environ.get("FLASK_DEBUG", "True").lower() == "true"
+    SESSION_COOKIE_HTTPONLY: bool = True
+    SESSION_COOKIE_SAMESITE: str = "Lax"
 
     # Server settings
     HOST: str = os.environ.get("HOST", "0.0.0.0")

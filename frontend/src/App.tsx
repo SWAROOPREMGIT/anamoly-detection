@@ -12,6 +12,8 @@ const Analytics = lazy(() => import('./pages/Analytics'));
 const Cameras = lazy(() => import('./pages/Cameras'));
 const Models = lazy(() => import('./pages/Models'));
 const Settings = lazy(() => import('./pages/Settings'));
+const Account = lazy(() => import('./pages/Account'));
+const Notifications = lazy(() => import('./pages/Notifications'));
 
 export default function App() {
   const { demo } = usePreferences();
@@ -26,6 +28,8 @@ export default function App() {
         <Route path="/cameras" element={<Cameras />} />
         <Route path="/models" element={<Models />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/account" element={<Account />} />
+        <Route path="/notifications" element={<Notifications />} />
         <Route path="*" element={<Empty title="Page unavailable"
           action={<Link to="/" className="button button-primary">Back to overview</Link>} />} />
       </Routes>

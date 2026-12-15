@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Activity, BarChart3, ChevronRight, Clapperboard, FlaskConical, LayoutDashboard,
-  List, Menu, Moon, Settings, Sun } from 'lucide-react';
+import { Activity, BarChart3, Bell, ChevronRight, Clapperboard, FlaskConical, LayoutDashboard,
+  List, Menu, Moon, Settings, Sun, UserRound } from 'lucide-react';
+import { useAccount } from '../../providers/Account';
 import { usePreferences } from '../../providers/Preferences';
 import { Button, Modal, Status } from '../ui';
 
@@ -15,6 +16,10 @@ const groups = [
   { label: 'Research', links: [
     { to: '/analytics', label: 'Analytics', icon: BarChart3 },
     { to: '/models', label: 'Model Laboratory', icon: FlaskConical },
+  ] },
+  { label: 'Account', links: [
+    { to: '/account', label: 'My Account', icon: UserRound },
+    { to: '/notifications', label: 'Notifications', icon: Bell },
   ] },
 ];
 const settings = { to: '/settings', label: 'Settings', icon: Settings };
@@ -49,6 +54,7 @@ export default function Workspace({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const { pathname } = useLocation();
   const { health, healthLabel, theme, setTheme, demo, setDemo } = usePreferences();
+  const { unread } = useAccount();
   const current = routes.find(route => route.to === pathname)?.label ?? (pathname === '/cameras' ? 'Sources' : 'Page');
   const connected = !!health.data;
   const themeTarget = theme === 'obsidian' ? 'Porcelain' : 'Obsidian';
@@ -73,6 +79,11 @@ export default function Workspace({ children }: { children: ReactNode }) {
             {healthLabel === 'Checking' ? 'Checking backend' : 'Backend ' + healthLabel.toLowerCase()}
           </Status>
           <span className="topbar-divider" aria-hidden />
+          <Link to="/notifications" className="button button-quiet icon-button notification-bell"
+            aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}>
+            <Bell size={19} aria-hidden />
+            {unread > 0 && <span className="notification-badge" aria-hidden>{unread > 99 ? '99+' : unread}</span>}
+          </Link>
           <Button variant="quiet" className="icon-button" onClick={() => setTheme(theme === 'obsidian' ? 'porcelain' : 'obsidian')}
             title={'Switch to ' + themeTarget} aria-label={'Switch to ' + themeTarget}>
             {theme === 'obsidian' ? <Sun size={19} aria-hidden /> : <Moon size={18} aria-hidden />}
