@@ -44,9 +44,10 @@ Speaker note. Explain that a full model checkpoint includes the optimizer and le
 | Pretrained R3D-18, epoch 4 of 4 | 83.75% | 87.29% | 79.00% | 82.94% | 0.9244 |
 | Random initialization | Pending | Pending | Pending | Pending | Pending |
 | Pretrained frozen backbone | Pending | Pending | Pending | Pending | Pending |
-| Two-stream team model | Team result pending | Team result pending | Team result pending | Team result pending | Team result pending |
+| Two-stream team model, production 30:70 | 79.50% | 77.31% | 83.50% | 80.29% | 0.8768 |
+| Two-stream team model, reference 50:50 | 78.50% | 75.68% | 84.00% | 79.62% | 0.8626 |
 
-Speaker note. Fight is the positive class, with threshold 0.5. On 400 validation clips the confusion matrix was TN 177, FP 23, FN 42, TP 158. Use the confusion matrix, ROC and learning curves from the aggregate bundle. The Two-Stream comparison needs the same validation manifest and training-provenance check.
+Speaker note. Fight is the positive class, with threshold 0.5. On 400 validation clips the confusion matrix was TN 177, FP 23, FN 42, TP 158. Use the confusion matrix, ROC and learning curves from the aggregate bundle. Two-Stream used the same 400-clip validation manifest; 30:70 is the production configuration and 50:50 the preserved reference. The Two-Stream training-split provenance is not recorded here, so the comparison is validation-level.
 
 ## 6. Engineering verification and latency
 
@@ -62,4 +63,4 @@ Speaker note. Both forward benchmarks used five warm-ups and 25 measured passes.
 - Labels are uncertain and can be affected by camera shake, occlusion or ordinary rapid motion.
 - A short event can fall between the sampled frames.
 - The same validation split supports model selection and comparison. Independent testing is a separate milestone.
-- The four-epoch real-data baseline is complete. The longer reference schedule, Two-Stream comparison and independent testing are follow-up research.
+- The four-epoch real-data baseline and Two-Stream validation comparison are complete. The longer reference schedule, controlled initialization and freezing comparisons, and independent testing are follow-up research.

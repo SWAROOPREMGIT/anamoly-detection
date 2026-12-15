@@ -39,4 +39,8 @@ The predictor also accepts a batch shaped `(B, 3, 16, 112, 112)`. `predictor.pro
 4. Score Fight at `P(Fight) >= 0.5`. Compute Fight precision, recall and F1 with zero-division set to zero. Compute ROC AUC from unthresholded Fight probabilities. Use `src.evaluate.evaluate(y_true, y_prob, threshold=0.5)` for the same definitions. The confusion matrix places actual labels on rows and predictions on columns.
 5. For paired analysis on the approved corpus, generate IDs with `backend.r3d_data.sample_id`. It takes the first 24 hex characters of SHA-256 of the dataset-root-relative POSIX path including the split. Join locally on `sample_id`, then verify all 400 ground-truth labels agree. Use the same hardware, precision, batch size, warm-up, and timing scope for any latency comparison.
 
+### Measured validation comparison
+
+The completed comparison is recorded in [TWO_STREAM_COMPARISON.md](TWO_STREAM_COMPARISON.md). On the shared 400-clip validation manifest, Two-Stream production 30:70 reached 79.50% accuracy, 77.31% Fight precision, 83.50% Fight recall, 80.29% Fight F1 and 0.8768 ROC AUC; the preserved 50:50 reference reached 78.50%, 75.68%, 84.00%, 79.62% and 0.8626. R3D-18 reached 83.75%, 87.29%, 79.00%, 82.94% and 0.9244. Prediction exports and the combined metrics CSV are under `results/`. Because the Two-Stream checkpoints' training-split provenance is not recorded in this repository, the comparison remains validation-level until that provenance is confirmed.
+
 The validation split was used to select the R3D-18 checkpoint. An unbiased assessment requires an independent test set with disjoint source footage.

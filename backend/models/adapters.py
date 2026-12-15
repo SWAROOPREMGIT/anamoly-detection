@@ -510,10 +510,19 @@ class TwoStreamAdapter(BaseModelAdapter):
             rgb_probs = torch.softmax(self._rgb_model(rgb_tensor.to(self._device)), dim=1)
             flow_probs = torch.softmax(self._flow_model(flow_tensor.to(self._device)), dim=1)
             weights = self._model_config.get("fusion_weights", [0.5, 0.5])
-            fused = (weights[0] * rgb_probs + weights[1] * flow_probs).mean(dim=0).cpu().tolist()
+            rgb_mean = rgb_probs.mean(dim=0)
+            flow_mean = flow_probs.mean(dim=0)
+            fused = (weights[0] * rgb_mean + weights[1] * flow_mean).cpu().tolist()
 
         probs = {lbl: float(p) for lbl, p in zip(self.class_labels, fused)}
-        return self._format_result(probs)
+        result = self._format_result(probs)
+        # Per-stream evidence for live diagnostics; does not affect the fused decision.
+        result["stream_probabilities"] = {
+            "rgb": {lbl: round(float(p), 4) for lbl, p in zip(self.class_labels, rgb_mean)},
+            "flow": {lbl: round(float(p), 4) for lbl, p in zip(self.class_labels, flow_mean)},
+        }
+        result["fusion_weights"] = [float(weights[0]), float(weights[1])]
+        return result
 
 
 def create_model_adapter(

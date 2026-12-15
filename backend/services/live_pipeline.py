@@ -25,6 +25,7 @@ import numpy as np
 
 if __package__ and __package__.startswith("backend."):
     from ..config import Config
+    from ..models import two_stream_model
     from ..models.adapters import BaseModelAdapter, ModelNotReadyError, create_model_adapter
     from ..models.model_utils import is_model_loaded
     from .alert_service import generate_alert, update_alert
@@ -35,6 +36,7 @@ if __package__ and __package__.startswith("backend."):
     from .sliding_window import SlidingWindowClip, SlidingWindowProcessor
 else:
     from config import Config
+    import models.two_stream_model as two_stream_model
     from models.adapters import BaseModelAdapter, ModelNotReadyError, create_model_adapter
     from models.model_utils import is_model_loaded
     from services.alert_service import generate_alert, update_alert
@@ -45,6 +47,15 @@ else:
     from services.sliding_window import SlidingWindowClip, SlidingWindowProcessor
 
 logger = logging.getLogger(__name__)
+
+
+def _default_live_mode() -> str:
+    """Prefer an already-loaded trained model over the configured fallback."""
+    if two_stream_model.RGB_MODEL is not None and two_stream_model.FLOW_MODEL is not None:
+        return "two_stream"
+    if is_model_loaded():
+        return "convlstm"
+    return Config.MODEL_MODE
 
 
 class LivePipeline:
@@ -74,6 +85,8 @@ class LivePipeline:
         self.clip_count: int = 0
 
         self._adapter: Optional[BaseModelAdapter] = adapter
+        # True only when the adapter was picked by this pipeline, not injected by a caller.
+        self._adapter_auto: bool = False
         self._capture_factory = capture_factory
         self._capture: Optional[CameraCapture] = None
         self._buffer: Optional[ThreadSafeFrameBuffer] = None
@@ -114,11 +127,22 @@ class LivePipeline:
 
             if adapter is not None:
                 chosen_adapter = adapter
-            elif model_mode is not None or dummy_scenario is not None or self._adapter is None:
+            elif model_mode is not None or dummy_scenario is not None:
                 chosen_adapter = create_model_adapter(
                     mode=model_mode,
                     dummy_scenario=dummy_scenario,
                 )
+            elif (
+                self._adapter is None
+                or (
+                    self._adapter_auto
+                    and self._adapter.mode == "dummy"
+                    and _default_live_mode() != "dummy"
+                )
+            ):
+                # A stale auto-picked dummy must not shadow the loaded Two-Stream model.
+                chosen_adapter = create_model_adapter(mode=_default_live_mode())
+                self._adapter_auto = True
             else:
                 chosen_adapter = self._adapter
             if not chosen_adapter.is_dummy and not chosen_adapter.is_trained:
@@ -305,13 +329,30 @@ class LivePipeline:
         assert self._validator is not None
         assert self._recorder is not None
 
+        cam_id = self.camera_id or str(self.source or "default")
         prediction = self._adapter.predict_clip(clip.frames)
+        streams = prediction.get("stream_probabilities") or {}
+        logger.info(
+            "Live inference window | camera=%s | clip=%d | frames=%d | mode=%s | "
+            "rgb=%s | flow=%s | fusion_weights=%s | fused=%s | final=%s (%.4f) | at=%s",
+            cam_id,
+            clip.clip_index,
+            len(clip.frames),
+            self._adapter.mode,
+            streams.get("rgb"),
+            streams.get("flow"),
+            prediction.get("fusion_weights"),
+            prediction["all_probabilities"],
+            prediction["class"],
+            float(prediction["confidence"]),
+            datetime.now(timezone.utc).isoformat(),
+        )
+
         outcome = self._validator.evaluate(
             prediction["class"],
             float(prediction["confidence"]),
         )
 
-        cam_id = self.camera_id or str(self.source or "default")
         alert_record: Optional[Dict[str, Any]] = None
         alert_status = "idle"
 
@@ -385,6 +426,8 @@ class LivePipeline:
             "class": prediction["class"],
             "confidence": prediction["confidence"],
             "probabilities": prediction["all_probabilities"],
+            "stream_probabilities": prediction.get("stream_probabilities"),
+            "fusion_weights": prediction.get("fusion_weights"),
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "model_loaded": bool(self._adapter.is_trained),
             "is_dummy": bool(self._adapter.is_dummy),
