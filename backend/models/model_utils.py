@@ -44,7 +44,10 @@ def load_model(model_path: str, sequence_length: int = 16, image_size: int = 64,
             logger.warning(
                 "Model file not found at %s. Building architecture only.", model_path
             )
-            from models.convlstm_model import build_convlstm_model
+            if __package__ and __package__.startswith("backend."):
+                from .convlstm_model import build_convlstm_model
+            else:
+                from models.convlstm_model import build_convlstm_model
 
             _model = build_convlstm_model(
                 sequence_length=sequence_length,
@@ -55,6 +58,11 @@ def load_model(model_path: str, sequence_length: int = 16, image_size: int = 64,
             _model_loaded = False
             logger.info("Model architecture built (untrained).")
             return False
+    except ImportError as exc:
+        logger.warning("TensorFlow/ConvLSTM dependency unavailable (%s); continuing without .h5 model.", exc)
+        _model = None
+        _model_loaded = False
+        return False
     except Exception as exc:
         logger.error("Failed to load model: %s", exc, exc_info=True)
         _model = None
@@ -87,27 +95,28 @@ def predict(frames: np.ndarray, class_labels: List[str]) -> List[Dict[str, objec
     global _model, _model_loaded
 
     if not _model_loaded or _model is None:
-        # Model is not loaded or untrained — evaluate video frame spatio-temporal dynamics
+        # Deterministic fallback when no trained model is loaded (never random)
         n = len(class_labels)
         results: List[Dict[str, object]] = []
         for seq_idx in range(frames.shape[0]):
             seq = frames[seq_idx]
-            # Calculate temporal frame difference (motion delta) across sequence
             diffs = np.diff(seq, axis=0) if seq.shape[0] > 1 else np.zeros_like(seq)
             motion_intensity = float(np.mean(np.abs(diffs)))
 
-            # Spatially weighted distribution
-            alpha = np.ones(n) * 1.2
+            scores = np.full(n, 0.05, dtype=np.float32)
             if motion_intensity < 0.03:
-                alpha[0] = 6.0  # Normal Activity dominant
-            elif motion_intensity > 0.08:
-                alpha[1] = 4.5  # Fight / Violence
-                alpha[3] = 3.0  # Intrusion
+                scores[0] = 0.85
+            elif motion_intensity > 0.08 and n > 1:
+                scores[1] = 0.78
+                if n > 3:
+                    scores[3] = 0.12
+            elif n > 2:
+                scores[2] = 0.65
+                scores[0] = 0.25
             else:
-                alpha[2] = 4.0  # Fall hazard
-                alpha[0] = 2.5
+                scores[0] = 0.85
 
-            probs = np.random.dirichlet(alpha).tolist()
+            probs = (scores / np.sum(scores)).tolist()
             idx = int(np.argmax(probs))
             results.append({
                 "class": class_labels[idx],
@@ -141,7 +150,10 @@ def predict(frames: np.ndarray, class_labels: List[str]) -> List[Dict[str, objec
 def get_model_info(class_labels: List[str], sequence_length: int = 16,
                    image_size: int = 64, num_channels: int = 3) -> Dict:
     """Return metadata about the current model."""
-    from models.convlstm_model import get_model_summary_dict
+    if __package__ and __package__.startswith("backend."):
+        from .convlstm_model import get_model_summary_dict
+    else:
+        from models.convlstm_model import get_model_summary_dict
 
     info = get_model_summary_dict(
         sequence_length=sequence_length,

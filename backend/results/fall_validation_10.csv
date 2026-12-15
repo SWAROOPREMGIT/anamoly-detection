@@ -1,0 +1,11 @@
+filename,actual,predicted,correct,frames_analyzed,fall_detected
+20240912_101331.mp4,Fall,Fall,True,19,True
+20240912_101427.mp4,Fall,Fall,True,19,True
+20240912_101520.mp4,Fall,Fall,True,19,True
+20240912_101626.mp4,Fall,Fall,True,19,True
+20240912_101723.mp4,Fall,Fall,True,19,True
+B_D_0001.mp4,No_Fall,No_Fall,True,50,False
+B_D_0002.mp4,No_Fall,No_Fall,True,20,False
+B_D_0003.mp4,No_Fall,No_Fall,True,40,False
+B_D_0004.mp4,No_Fall,No_Fall,True,20,False
+B_D_0005.mp4,No_Fall,No_Fall,True,30,False
