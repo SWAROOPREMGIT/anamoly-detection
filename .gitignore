@@ -11,11 +11,13 @@ results/*.png
 !backend/models/flow_model.pth
 !backend/models/model_config.pth
 *.npy
+!results/*.npy
 .ipynb_checkpoints/
-
 src_old/
 node_modules/
 .env
+__pycache__/
+*.py[cod]
 
 # Generated test videos
 backend/uploads/*.avi
@@ -23,6 +25,7 @@ backend/uploads/*.mp4
 
 # Generated detection results
 backend/results/*.json
+results/*.avi
 
 # Fall detection validation data and temporary diagnostics
 backend/samples/fall_validation/
