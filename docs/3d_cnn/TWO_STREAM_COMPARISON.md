@@ -1,7 +1,6 @@
 # R3D-18 and Two-Stream validation comparison
 
-**Evaluation owner:** Akshay S A, Group 15, AJIET (VTU)  
-**Date:** 15 December 2026
+**Evaluation owner:** Akshay S A, Group 15, AJIET (VTU). **Date:** 15 December 2026.
 
 This comparison uses the shared 400-clip RWF-2000 validation partition, the `NonFight = 0` / `Fight = 1` label mapping, a threshold of `0.5` on `P(Fight)`, and the metric definitions in `src/evaluate.py`. The validation split was used for checkpoint and configuration selection, so these are validation results, not independent test scores.
 
