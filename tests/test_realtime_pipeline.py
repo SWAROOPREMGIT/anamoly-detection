@@ -784,6 +784,10 @@ def test_r3d18_and_two_stream_adapters_inference_with_checkpoints(tmp_path):
     ts_pred = two_stream.predict_clip(frames)
     assert ts_pred["class"] in ("NonFight", "Fight")
     assert sum(ts_pred["all_probabilities"].values()) == pytest.approx(1.0, abs=1e-3)
+    assert set(ts_pred["stream_probabilities"]) == {"rgb", "flow"}
+    assert ts_pred["fusion_weights"] == pytest.approx(
+        [0.5, 0.5]
+    )
 
 
 def test_flask_live_validation_alarm_snapshot_and_clip_endpoints(tmp_path, monkeypatch):

@@ -102,7 +102,8 @@ export default function LiveMonitoring() {
         <div className="panel-content compact-stack">
           <Details items={[
             { label: 'Backend API', value: health.data ? 'Connected' : 'Unavailable' },
-            { label: 'Model checkpoint', value: demo ? 'Example' : serving ? 'Loaded' : dummyMode ? 'Dummy test mode' : status.data?.modelLoaded === false ? 'Unloaded' : 'Unknown' },
+            { label: 'Model checkpoint', value: demo ? 'Example' : active ? (monitor.data?.isDummy ? 'Dummy test mode' : monitor.data?.modelMode ?? 'Unknown') : serving ? 'Loaded' : dummyMode ? 'Dummy test mode' : status.data?.modelLoaded === false ? 'Unloaded' : 'Unknown' },
+            { label: 'Inference model', value: active ? monitor.data?.modelMode ?? 'Unknown' : '—', mono: true },
             { label: 'Camera connection', value: active ? cameraStatus : 'disconnected', mono: true },
             { label: 'Detection status', value: active ? detectionStatus : 'idle', mono: true },
             { label: 'Alert status', value: active ? alertStatus : 'idle', mono: true },
@@ -136,6 +137,7 @@ export default function LiveMonitoring() {
             <div className="inline-between"><Status tone={confirmedAnomaly ? 'danger' : classTone(latest.label)}>{latest.label}</Status>
               <strong className="mono">{formatScore(latest.score)}</strong></div>
             <Details items={[
+              { label: 'Inference model', value: latest.modelMode ?? '—', mono: true },
               { label: 'Frame', value: formatNumber(latest.frame), mono: true },
               { label: 'Detection status', value: detectionStatus, mono: true },
               { label: 'Alert status', value: alertStatus, mono: true },
