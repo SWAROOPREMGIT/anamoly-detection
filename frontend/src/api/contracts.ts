@@ -30,6 +30,38 @@ export interface PoseAnalysis {
   alertsCount: number;
 }
 
+export interface TwoStreamDetails {
+  name: string;
+  framework: string | null;
+  loaded: boolean | null;
+  rgbLoaded: boolean | null;
+  flowLoaded: boolean | null;
+  device: string | null;
+  classes: string[];
+  imageSize: number | null;
+  flowChannels: number | null;
+  fusionWeights: number[];
+  parameters: number | null;
+}
+
+export interface ConvlstmDetails {
+  name: string;
+  loaded: boolean | null;
+  status: string | null;
+  classes: string[];
+  frames: number | null;
+  size: number | null;
+  channels: number | null;
+  parameters: number | null;
+}
+
+export interface IntrusionZone {
+  x_min: number;
+  y_min: number;
+  x_max: number;
+  y_max: number;
+}
+
 export interface ModelInfo {
   name: string;
   kind: string | null;
@@ -39,6 +71,10 @@ export interface ModelInfo {
   size: number | null;
   channels: number | null;
   parameters: number | null;
+  activeMode?: string | null;
+  twoStream?: TwoStreamDetails | null;
+  convlstm?: ConvlstmDetails | null;
+  intrusionZone?: IntrusionZone | null;
 }
 
 export interface Prediction {
@@ -147,4 +183,7 @@ export interface WorkspaceApi {
   stop(signal: AbortSignal): Promise<void>;
   stopAlarm?(signal: AbortSignal): Promise<void>;
   subscribe(handlers: FeedHandlers): () => void;
+  intrusionZone?(signal: AbortSignal): Promise<IntrusionZone>;
+  updateIntrusionZone?(zone: IntrusionZone, signal: AbortSignal): Promise<IntrusionZone>;
+  evaluations?(signal: AbortSignal): Promise<unknown[]>;
 }

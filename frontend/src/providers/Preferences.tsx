@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { ApiError, checkHealth, realApi } from '../api/client';
 import { createDemoApi } from '../fixtures/demo';
 import { useQuery } from '../hooks/useQuery';
-import type { Evaluation, ModelId } from '../research/artifacts';
+import { parseEvaluation, type Evaluation, type ModelId } from '../research/artifacts';
 
 type Theme = 'obsidian' | 'porcelain';
 type Motion = 'system' | 'reduce';
@@ -46,6 +46,33 @@ function usePreferenceState() {
     document.documentElement.dataset.motion = motion;
     savePreference('motion', motion);
   }, [motion]);
+
+  useEffect(() => {
+    if (demo || !health.data || !api.evaluations) return;
+    const controller = new AbortController();
+    void api.evaluations(controller.signal).then(rawList => {
+      if (controller.signal.aborted) return;
+      const loaded: Evaluation[] = [];
+      for (const item of rawList) {
+        try {
+          loaded.push(parseEvaluation(item));
+        } catch {
+          // Skip invalid entries
+        }
+      }
+      if (!loaded.length) return;
+      setEvaluations(previous => {
+        const merged = [...previous];
+        for (const item of loaded) {
+          if (!merged.some(existing => existing.model === item.model && existing.kind === item.kind)) {
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [api, demo, health.data]);
 
   return {
     theme, setTheme, motion, setMotion, demo, setDemo, api, health, healthLabel, status, evaluations,

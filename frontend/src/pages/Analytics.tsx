@@ -58,7 +58,7 @@ export default function Analytics() {
             {scored ? <DistributionChart rows={histogram} title="Clip count by confidence range" /> : <Empty title="No confidence scores yet" />}
           </Panel>
         </div>}
-      </> : verified.length ? verified.map(evidence => <Panel title={models.find(model => model.value === evidence.model)?.label ?? 'Evaluation'} key={evidence.model}>
+      </> : verified.length ? verified.map(evidence => <Panel key={`${evidence.model}|${evidence.dataset}|${evidence.protocol}`} title={`${models.find(model => model.value === evidence.model)?.label ?? 'Evaluation'} · ${evidence.dataset} · ${(evidence.protocol ?? '').split(' ')[0]}`}>
         <div className="panel-content"><ResearchEvidence evidence={evidence} /></div>
       </Panel>) : <Panel title="Validation evidence" action={<Link to="/models"><TextLink>Model Laboratory</TextLink></Link>}>
         <div className="panel-content"><ResearchEvidence /></div>

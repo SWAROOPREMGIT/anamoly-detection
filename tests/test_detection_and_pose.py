@@ -239,7 +239,13 @@ def test_intrusion_detection_validation_zone_mock_and_alert_lifecycle(tmp_path, 
     alert = body["alerts"][0]
     assert alert["confidence"] is None
     assert alert["type"] == "Intrusion"
+    assert body["result_id"] == alert["detection_id"]
     assert list((tmp_path / "uploads").glob("*")) == []
+
+    # Verify linked detection history record exists
+    hist_res = client.get(f"/api/detection/results/{body['result_id']}")
+    assert hist_res.status_code == 200
+    assert hist_res.get_json()["dominant_class"] == "Intrusion"
 
     # Verify alert retrieval, acknowledgement, stats, and deletion
     alert_id = alert["id"]
@@ -250,3 +256,110 @@ def test_intrusion_detection_validation_zone_mock_and_alert_lifecycle(tmp_path, 
     assert stats["unacknowledged"] == 0
     assert client.delete(f"/api/alerts/{alert_id}").status_code == 200
     assert alert_service.get_alert(alert_id) is None
+
+
+def test_analytics_excludes_training_metrics_handles_nonfight_and_serves_evaluations(tmp_path, monkeypatch):
+    import json
+
+    results_dir = tmp_path / "results"
+    results_dir.mkdir(parents=True)
+    # Place training_metrics.json inside RESULTS_FOLDER; must NOT appear in results or summary
+    (results_dir / "training_metrics.json").write_text(
+        json.dumps({"dataset": "RWF-2000", "accuracy": 0.8}), encoding="utf-8"
+    )
+    # Place a Two-Stream NonFight result and a pose Intrusion result (confidence=None)
+    (results_dir / "det-1.json").write_text(
+        json.dumps({
+            "id": "det-1",
+            "filename": "patrol.avi",
+            "status": "completed",
+            "model_loaded": True,
+            "dominant_class": "NonFight",
+            "dominant_confidence": 0.91,
+            "timestamp": "2026-12-15T06:00:00+00:00",
+        }),
+        encoding="utf-8",
+    )
+    (results_dir / "det-2.json").write_text(
+        json.dumps({
+            "id": "det-2",
+            "filename": "zone.avi",
+            "status": "completed",
+            "model_loaded": True,
+            "dominant_class": "Intrusion",
+            "dominant_confidence": None,
+            "timestamp": "2026-12-15T06:05:00+00:00",
+        }),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(Config, "RESULTS_FOLDER", str(results_dir))
+    monkeypatch.setattr(Config, "UPLOAD_FOLDER", str(tmp_path / "uploads"))
+    monkeypatch.setattr(Config, "EVENTS_FOLDER", str(tmp_path / "events"))
+
+    app = create_app()
+    client = app.test_client()
+
+    list_resp = client.get("/api/detection/results")
+    assert list_resp.status_code == 200
+    assert list_resp.get_json()["total"] == 2
+
+    summary = client.get("/api/analytics/summary").get_json()
+    assert summary["total_videos"] == 2
+    assert summary["total_anomalies"] == 1
+    assert summary["normal_count"] == 1
+    assert summary["detection_breakdown"]["NonFight"] == 1
+    assert summary["detection_breakdown"]["Intrusion"] == 1
+
+    perf = client.get("/api/analytics/performance").get_json()
+    assert perf["total_detections"] == 2
+    assert perf["average_confidence"] == pytest.approx(0.91, abs=1e-4)
+    assert perf["class_distribution"]["NonFight"] == 1
+
+    model_info = client.get("/api/analytics/model-info").get_json()
+    assert model_info["name"] == "Two-Stream ResNet18"
+    assert model_info["two_stream"]["loaded"] is True
+    assert model_info["two_stream"]["fusion_weights"] == [0.3, 0.7]
+    assert "intrusion_zone" in model_info
+
+    # Test real evaluation reports from the project's actual validation CSV/JSONs
+    monkeypatch.setattr(Config, "RESULTS_FOLDER", str(BACKEND_DIR / "results"))
+    eval_resp = client.get("/api/analytics/evaluations")
+    assert eval_resp.status_code == 200
+    evals = eval_resp.get_json()["evaluations"]
+    by_model = {item["model"]: item for item in evals}
+    assert "two-stream" in by_model
+    assert by_model["two-stream"]["samples"] == 50
+    assert by_model["two-stream"]["metrics"]["accuracy"] == pytest.approx(0.88, abs=1e-4)
+    assert "fall-pose" in by_model
+    assert by_model["fall-pose"]["samples"] == 50
+    assert by_model["fall-pose"]["metrics"]["recall"] == pytest.approx(0.92, abs=1e-4)
+    assert "intrusion-pose" in by_model
+    assert by_model["intrusion-pose"]["samples"] == 8
+
+
+def test_intrusion_zone_get_and_update(monkeypatch):
+    original_zone = Config.INTRUSION_ZONE
+    app = create_app()
+    client = app.test_client()
+
+    try:
+        res_get = client.get("/api/detection/intrusion/zone")
+        assert res_get.status_code == 200
+        assert "zone" in res_get.get_json()
+
+        res_bad = client.put(
+            "/api/detection/intrusion/zone",
+            json={"x_min": 0.8, "y_min": 0.2, "x_max": 0.3, "y_max": 0.9},
+        )
+        assert res_bad.status_code == 400
+
+        res_ok = client.put(
+            "/api/detection/intrusion/zone",
+            json={"x_min": 0.2, "y_min": 0.2, "x_max": 0.8, "y_max": 0.9},
+        )
+        assert res_ok.status_code == 200
+        assert res_ok.get_json()["zone"] == {"x_min": 0.2, "y_min": 0.2, "x_max": 0.8, "y_max": 0.9}
+    finally:
+        monkeypatch.setattr(Config, "INTRUSION_ZONE", original_zone)
+        Config.INTRUSION_ZONE = original_zone

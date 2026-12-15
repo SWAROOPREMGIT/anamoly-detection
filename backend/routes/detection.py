@@ -1,10 +1,11 @@
-﻿
+
 """
 Detection routes â€” video upload, processing, and result management.
 """
 
 import logging
 import os
+import time
 from typing import Any, Dict
 
 from flask import Blueprint, jsonify, request
@@ -17,6 +18,7 @@ if __package__ and __package__.startswith("backend."):
         delete_result,
         get_all_results,
         get_result,
+        record_pose_detection,
         run_detection,
         run_two_stream_detection,
     )
@@ -32,6 +34,7 @@ else:
         delete_result,
         get_all_results,
         get_result,
+        record_pose_detection,
         run_detection,
         run_two_stream_detection,
     )
@@ -133,8 +136,18 @@ def _run_pose_detection(file, detection_type, detector):
     save_path = os.path.join(Config.UPLOAD_FOLDER, safe_filename)
 
     try:
+        start_time = time.time()
         file.save(save_path)
         result = detector(save_path)
+        elapsed = round(time.time() - start_time, 3)
+
+        record = record_pose_detection(
+            filename=original_filename,
+            detection_type=detection_type,
+            result=result,
+            duration=elapsed,
+        )
+        detection_id = record["id"]
 
         detected_key = (
             "fall_detected" if detection_type == "Fall"
@@ -147,9 +160,7 @@ def _run_pose_detection(file, detection_type, detector):
 
             for event in events:
                 alert = generate_alert(
-                    detection_id=generate_unique_filename(
-                        f"{detection_type.lower()}.mp4"
-                    ),
+                    detection_id=detection_id,
                     detection_class=detection_type,
                     confidence=None,
                     filename=original_filename,
@@ -160,6 +171,7 @@ def _run_pose_detection(file, detection_type, detector):
 
         return jsonify({
             "status": "completed",
+            "result_id": detection_id,
             "filename": original_filename,
             "detection_type": detection_type,
             "result": result,
@@ -217,6 +229,51 @@ def detect_intrusion():
         "Intrusion",
         analyze_intrusion_video,
     )
+
+
+def _zone_dict() -> Dict[str, float]:
+    x_min, y_min, x_max, y_max = Config.INTRUSION_ZONE
+    return {
+        "x_min": float(x_min),
+        "y_min": float(y_min),
+        "x_max": float(x_max),
+        "y_max": float(y_max),
+    }
+
+
+@detection_bp.route("/intrusion/zone", methods=["GET"])
+def get_intrusion_zone():
+    """Return the active normalized restricted zone coordinates."""
+    return jsonify({"zone": _zone_dict()}), 200
+
+
+@detection_bp.route("/intrusion/zone", methods=["PUT"])
+def update_intrusion_zone():
+    """Update the active normalized restricted zone coordinates."""
+    data = request.get_json(silent=True) or {}
+    source = data.get("zone") if isinstance(data.get("zone"), dict) else data
+    try:
+        x_min = float(source["x_min"])
+        y_min = float(source["y_min"])
+        x_max = float(source["x_max"])
+        y_max = float(source["y_max"])
+    except (KeyError, TypeError, ValueError):
+        return jsonify({
+            "error": "Provide numeric x_min, y_min, x_max, and y_max coordinates."
+        }), 400
+
+    if not (0.0 <= x_min < x_max <= 1.0 and 0.0 <= y_min < y_max <= 1.0):
+        return jsonify({
+            "error": "Zone coordinates must satisfy 0 <= x_min < x_max <= 1 and 0 <= y_min < y_max <= 1."
+        }), 400
+
+    Config.INTRUSION_ZONE = (
+        round(x_min, 4),
+        round(y_min, 4),
+        round(x_max, 4),
+        round(y_max, 4),
+    )
+    return jsonify({"message": "Intrusion zone updated.", "zone": _zone_dict()}), 200
 
 @detection_bp.route("/results", methods=["GET"])
 def list_results():

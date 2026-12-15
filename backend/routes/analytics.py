@@ -9,6 +9,7 @@ from flask import Blueprint, jsonify
 
 if __package__ and __package__.startswith("backend."):
     from ..services.analytics_service import (
+        get_evaluation_reports,
         get_model_analytics,
         get_performance,
         get_summary,
@@ -16,6 +17,7 @@ if __package__ and __package__.startswith("backend."):
     )
 else:
     from services.analytics_service import (
+        get_evaluation_reports,
         get_model_analytics,
         get_performance,
         get_summary,
@@ -53,3 +55,10 @@ def performance():
     """Model performance metrics computed from detection history."""
     data = get_performance()
     return jsonify(data), 200
+
+
+@analytics_bp.route("/evaluations", methods=["GET"])
+def evaluations():
+    """Genuine validation evaluation reports generated from backend CSV/JSON results."""
+    reports = get_evaluation_reports()
+    return jsonify({"evaluations": reports, "total": len(reports)}), 200

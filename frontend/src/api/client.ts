@@ -1,6 +1,6 @@
 import axios from 'axios';
 import {
-  adaptAcknowledgement, adaptEvents, adaptHealth, adaptModel, adaptMonitor, adaptPending, adaptPoseAnalysis,
+  adaptAcknowledgement, adaptEvaluations, adaptEvents, adaptHealth, adaptIntrusionZone, adaptModel, adaptMonitor, adaptPending, adaptPoseAnalysis,
   adaptResults, adaptSources, adaptStatus, adaptUpload, object, readFeed,
 } from './adapters';
 import type { WorkspaceApi } from './contracts';
@@ -115,6 +115,9 @@ export const realApi: WorkspaceApi = {
   },
   stop: signal => request(() => transport.post('/api/live/stop', undefined, { signal }), noBody),
   stopAlarm: signal => request(() => transport.post('/api/live/alarm/stop', undefined, { signal }), noBody),
+  intrusionZone: signal => read('/api/detection/intrusion/zone', signal, adaptIntrusionZone),
+  updateIntrusionZone: (zone, signal) => request(() => transport.put('/api/detection/intrusion/zone', { zone }, { signal }), adaptIntrusionZone),
+  evaluations: signal => read('/api/analytics/evaluations', signal, adaptEvaluations),
   subscribe(handlers) {
     const stream = new EventSource(apiOrigin + '/api/live/feed');
     stream.onopen = handlers.open;

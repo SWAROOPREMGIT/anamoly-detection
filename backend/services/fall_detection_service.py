@@ -110,6 +110,7 @@ def analyze_fall_video(video_path):
 
     try:
         fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+
         if not math.isfinite(fps) or fps <= 0:
             fps = 30.0
 

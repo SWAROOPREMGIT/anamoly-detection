@@ -5,7 +5,7 @@ import { errorMessage, useAction, useQuery } from '../hooks/useQuery';
 import { Confirm, Button, Details, Empty, Message, Modal, PageHeader, Panel, Skeleton } from '../components/ui';
 import { AnalysisTable, analysisLabel } from '../components/AnalysisTable';
 import { isModelResult } from '../api/adapters';
-import type { Analysis, PoseAnalysis } from '../api/contracts';
+import type { Analysis, IntrusionZone, PoseAnalysis } from '../api/contracts';
 import { validateVideo, videoExtensions } from '../features/videoUpload';
 import { classTone, formatBytes, formatClipDuration, formatNumber, formatScore, formatSeconds, formatTime,
   orderedResults, unavailable } from '../utils/formatters';
@@ -72,6 +72,9 @@ export default function Detection() {
   const [inspected, setInspected] = useState<Analysis | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [shown, setShown] = useState(6);
+  const [zoneDraft, setZoneDraft] = useState<IntrusionZone>({ x_min: 0.35, y_min: 0.25, x_max: 0.65, y_max: 0.95 });
+  const [zoneSaving, setZoneSaving] = useState(false);
+  const [zoneMessage, setZoneMessage] = useState<string | null>(null);
   const deletion = useAction();
   const busy = phase.state !== 'idle';
   const isPoseMode = mode === 'fall' || mode === 'intrusion';
@@ -86,6 +89,29 @@ export default function Detection() {
     return () => URL.revokeObjectURL(url);
   }, [file]);
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (demo || !health.data || !api.intrusionZone || mode !== 'intrusion') return;
+    const controller = new AbortController();
+    void api.intrusionZone(controller.signal).then(z => {
+      if (!controller.signal.aborted) setZoneDraft(z);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [api, demo, health.data, mode]);
+
+  async function saveZone() {
+    if (!api.updateIntrusionZone || zoneSaving) return;
+    setZoneSaving(true); setZoneMessage(null); setError(null);
+    const controller = new AbortController();
+    try {
+      const updated = await api.updateIntrusionZone(zoneDraft, controller.signal);
+      setZoneDraft(updated);
+      setZoneMessage('Restricted zone updated.');
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setZoneSaving(false);
+    }
+  }
 
   function clear() {
     setFile(null); setMetadata(null); setPlaybackError(false); setResult(null); setPoseResult(null);
@@ -116,7 +142,7 @@ export default function Detection() {
       };
       if (isPoseMode && api.analyzePose) {
         const pose = await api.analyzePose(file, mode, controller.signal, updateProgress);
-        if (!controller.signal.aborted) setPoseResult(pose);
+        if (!controller.signal.aborted) { setPoseResult(pose); history.reload(); }
       } else {
         const uploadMode = mode === 'two_stream' || mode === 'convlstm' ? mode : undefined;
         const analysis = await api.analyze(file, controller.signal, updateProgress, uploadMode);
@@ -191,6 +217,25 @@ export default function Detection() {
               <option value="intrusion">Experimental Intrusion (MediaPipe Pose)</option>
             </select>
           </label>}
+          {file && !demo && mode === 'intrusion' && <div className="compact-stack" style={{ padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }}>
+            <div className="inline-between">
+              <strong style={{ fontSize: '12px' }}>Restricted zone (normalized 0–1)</strong>
+              <Button variant="quiet" disabled={busy || zoneSaving} onClick={() => void saveZone()}>
+                {zoneSaving ? 'Saving…' : 'Apply zone'}
+              </Button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' }}>
+              {(['x_min', 'y_min', 'x_max', 'y_max'] as const).map(key => <label key={key} className="field">
+                <span style={{ fontSize: '11px' }}>{key}</span>
+                <input className="input mono" type="number" step="0.05" min="0" max="1" disabled={busy || zoneSaving}
+                  value={zoneDraft[key]} onChange={event => {
+                    const num = Number(event.target.value);
+                    if (Number.isFinite(num)) setZoneDraft(prev => ({ ...prev, [key]: num }));
+                  }} />
+              </label>)}
+            </div>
+            {zoneMessage && <Message tone="success">{zoneMessage}</Message>}
+          </div>}
           {validation && <Message tone="danger">{validation}</Message>}
           {error && <Message tone="danger">{error}</Message>}
           {notice && <Message>{notice}</Message>}

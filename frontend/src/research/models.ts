@@ -2,7 +2,11 @@ import { Box, CircuitBoard, Film, Layers3, ScanLine, SlidersHorizontal, Waypoint
 import type { ModelId } from './artifacts';
 
 export const models: { value: ModelId; label: string }[] = [
-  { value: 'r3d-18', label: 'R3D-18' }, { value: 'convlstm', label: 'ConvLSTM' }, { value: 'two-stream', label: 'Two-stream' },
+  { value: 'two-stream', label: 'Two-stream' },
+  { value: 'fall-pose', label: 'Fall (Pose)' },
+  { value: 'intrusion-pose', label: 'Intrusion (Pose)' },
+  { value: 'r3d-18', label: 'R3D-18' },
+  { value: 'convlstm', label: 'ConvLSTM' },
 ];
 
 export const r3dStages = [

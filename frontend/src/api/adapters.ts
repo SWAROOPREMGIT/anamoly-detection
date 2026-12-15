@@ -1,6 +1,6 @@
 import type {
-  Analysis, FeedEvent, Health, ModelInfo, MonitorStatus, PoseAnalysis, ReviewEvent, Severity,
-  Source, SourceType, SystemStatus,
+  Analysis, ConvlstmDetails, FeedEvent, Health, IntrusionZone, ModelInfo, MonitorStatus, PoseAnalysis, ReviewEvent, Severity,
+  Source, SourceType, SystemStatus, TwoStreamDetails,
 } from './contracts';
 
 export class ResponseError extends Error {}
@@ -81,14 +81,86 @@ export function adaptStatus(value: unknown): SystemStatus {
   };
 }
 
+function parseTwoStream(value: unknown): TwoStreamDetails | null {
+  const entry = object(value);
+  if (!entry) return null;
+  const weights = Array.isArray(entry.fusion_weights)
+    ? entry.fusion_weights.flatMap(w => typeof w === 'number' && Number.isFinite(w) ? [w] : [])
+    : [];
+  return {
+    name: text(entry.name) ?? 'Two-Stream ResNet18',
+    framework: text(entry.framework),
+    loaded: flag(entry.loaded),
+    rgbLoaded: flag(entry.rgb_loaded),
+    flowLoaded: flag(entry.flow_loaded),
+    device: text(entry.device),
+    classes: words(entry.classes),
+    imageSize: count(entry.image_size),
+    flowChannels: count(entry.flow_channels),
+    fusionWeights: weights,
+    parameters: count(entry.total_parameters),
+  };
+}
+
+function parseConvlstm(value: unknown): ConvlstmDetails | null {
+  const entry = object(value);
+  if (!entry) return null;
+  return {
+    name: text(entry.name) ?? 'ConvLSTM_AnomalyDetector',
+    loaded: flag(entry.loaded),
+    status: text(entry.status),
+    classes: words(entry.class_labels),
+    frames: count(entry.sequence_length ?? (Array.isArray(entry.input_shape) ? entry.input_shape[0] : null)),
+    size: count(entry.image_size ?? (Array.isArray(entry.input_shape) ? entry.input_shape[1] : null)),
+    channels: count(entry.num_channels ?? (Array.isArray(entry.input_shape) ? entry.input_shape[3] : null)),
+    parameters: count(entry.total_parameters),
+  };
+}
+
+export function parseIntrusionZone(value: unknown): IntrusionZone | null {
+  const entry = object(value);
+  if (!entry) return null;
+  const xMin = measure(entry.x_min);
+  const yMin = measure(entry.y_min);
+  const xMax = measure(entry.x_max);
+  const yMax = measure(entry.y_max);
+  if (xMin === null || yMin === null || xMax === null || yMax === null) return null;
+  return { x_min: xMin, y_min: yMin, x_max: xMax, y_max: yMax };
+}
+
+export function adaptIntrusionZone(value: unknown): IntrusionZone {
+  const entry = required(value, 'Intrusion zone');
+  const zone = parseIntrusionZone(entry.zone ?? entry);
+  if (!zone) throw new ResponseError('The backend did not return valid intrusion zone coordinates.');
+  return zone;
+}
+
+export function adaptEvaluations(value: unknown): unknown[] {
+  const entry = required(value, 'Evaluations');
+  return Array.isArray(entry.evaluations) ? entry.evaluations : [];
+}
+
 export function adaptModel(value: unknown): ModelInfo {
   const entry = required(value, 'Model information');
-  const name = text(entry.name);
+  const twoStream = parseTwoStream(entry.two_stream);
+  const convlstm = parseConvlstm(entry.convlstm);
+  const intrusionZone = parseIntrusionZone(entry.intrusion_zone);
+  const fallbackName = twoStream?.loaded ? twoStream.name : (convlstm?.name ?? twoStream?.name);
+  const name = text(entry.name) ?? fallbackName;
   if (!name) throw new ResponseError('The backend did not provide a model name.');
   return {
-    name, kind: text(entry.type), loaded: flag(entry.loaded), classes: words(entry.class_labels),
-    frames: count(entry.sequence_length), size: count(entry.image_size), channels: count(entry.num_channels),
-    parameters: count(entry.total_parameters),
+    name,
+    kind: text(entry.type) ?? (twoStream?.loaded ? 'Two-Stream RGB + Optical Flow (PyTorch)' : null),
+    loaded: flag(entry.loaded) ?? twoStream?.loaded ?? convlstm?.loaded ?? null,
+    classes: words(entry.class_labels).length ? words(entry.class_labels) : (twoStream?.loaded ? twoStream.classes : (convlstm?.classes ?? [])),
+    frames: count(entry.sequence_length) ?? convlstm?.frames ?? null,
+    size: count(entry.image_size) ?? (twoStream?.loaded ? twoStream.imageSize : convlstm?.size ?? null),
+    channels: count(entry.num_channels) ?? convlstm?.channels ?? null,
+    parameters: count(entry.total_parameters) ?? (twoStream?.loaded ? twoStream.parameters : convlstm?.parameters ?? null),
+    activeMode: text(entry.active_mode),
+    twoStream,
+    convlstm,
+    intrusionZone,
   };
 }
 

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Detection orchestration service.
 
 Coordinates video processing, model inference, result persistence,
@@ -278,16 +278,56 @@ def run_two_stream_detection(video_path: str, filename: str) -> Dict[str, Any]:
         return error_result
 
 
+NON_RESULT_FILES = {"alerts.json", "cameras.json", "training_metrics.json"}
+
+
+def record_pose_detection(
+    filename: str,
+    detection_type: str,
+    result: Dict[str, Any],
+    duration: float,
+) -> Dict[str, Any]:
+    """Persist an experimental pose-based detection (Fall/Intrusion) in detection history."""
+    detection_id = str(uuid.uuid4())
+    detected_key = "fall_detected" if detection_type == "Fall" else "intrusion_detected"
+    detected = bool(result.get(detected_key))
+    dominant_class = detection_type if detected else "Normal Activity"
+
+    record: Dict[str, Any] = {
+        "id": detection_id,
+        "filename": filename,
+        "status": "completed",
+        "model": result.get("model", "MediaPipe PoseLandmarker Lite"),
+        "model_loaded": True,
+        "experimental": True,
+        "detection_type": detection_type,
+        "dominant_class": dominant_class,
+        "dominant_confidence": None,
+        "predictions": [],
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "duration": round(float(duration), 3),
+        "frames_analyzed": result.get("frames_analyzed", 0),
+        "sequences_analyzed": len(result.get("events", [])),
+        "pose_events": result.get("events", []),
+    }
+    _save_result(record)
+    return record
+
+
 def get_all_results() -> List[Dict]:
     """Return all stored detection results, newest first."""
     results: List[Dict] = []
     results_dir = _results_dir()
     for fname in os.listdir(results_dir):
-        if fname.endswith(".json") and fname not in ("alerts.json", "cameras.json"):
+        if fname.endswith(".json") and fname not in NON_RESULT_FILES:
             path = os.path.join(results_dir, fname)
+            if not os.path.isfile(path):
+                continue
             try:
                 with open(path, "r", encoding="utf-8") as fh:
-                    results.append(json.load(fh))
+                    data = json.load(fh)
+                if isinstance(data, dict) and "id" in data and "status" in data:
+                    results.append(data)
             except Exception:
                 continue
     results.sort(key=lambda r: r.get("timestamp", ""), reverse=True)

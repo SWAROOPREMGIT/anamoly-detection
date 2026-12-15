@@ -1,6 +1,6 @@
 import { count, measure, object, probability, text } from '../api/adapters';
 
-export const modelIds = ['r3d-18', 'convlstm', 'two-stream'] as const;
+export const modelIds = ['two-stream', 'fall-pose', 'intrusion-pose', 'r3d-18', 'convlstm'] as const;
 export type ModelId = typeof modelIds[number];
 export const metricNames = { accuracy: 'Accuracy', precision: 'Precision', recall: 'Recall', f1: 'F1', auc: 'ROC AUC' };
 export type MetricName = keyof typeof metricNames;
