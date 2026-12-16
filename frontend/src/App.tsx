@@ -1,7 +1,8 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
 import Workspace from './components/layout/Workspace';
-import { Empty, Skeleton } from './components/ui';
+import { LoadingScreen } from './components/LoadingScreen';
+import { Empty } from './components/ui';
 import { usePreferences } from './providers/Preferences';
 import Dashboard from './pages/Dashboard';
 
@@ -16,9 +17,23 @@ const Account = lazy(() => import('./pages/Account'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 
 export default function App() {
-  const { demo } = usePreferences();
+  const { demo, health } = usePreferences();
+  const [minimumElapsed, setMinimumElapsed] = useState(false);
+  const [maximumElapsed, setMaximumElapsed] = useState(false);
+
+  useEffect(() => {
+    const minimum = window.setTimeout(() => setMinimumElapsed(true), 2000);
+    const maximum = window.setTimeout(() => setMaximumElapsed(true), 3500);
+    return () => { window.clearTimeout(minimum); window.clearTimeout(maximum); };
+  }, []);
+
+  // Show the 3D splash on first load, but never hold the app longer than 3.5s.
+  if (!maximumElapsed && (!minimumElapsed || health.loading)) {
+    return <LoadingScreen full label="Starting AnomalyGuard" />;
+  }
+
   return <Workspace>
-    <Suspense fallback={<Skeleton label="Loading page" />}>
+    <Suspense fallback={<LoadingScreen />}>
       <Routes key={demo ? 'demo' : 'backend'}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/detection" element={<Detection />} />

@@ -1,9 +1,9 @@
 import axios from 'axios';
 import {
   adaptAcknowledgement, adaptEvaluations, adaptEvents, adaptHealth, adaptIntrusionZone, adaptModel, adaptMonitor, adaptPending, adaptPoseAnalysis,
-  adaptResults, adaptSources, adaptStatus, adaptUpload, object, readFeed,
+  adaptResults, adaptSources, adaptStatus, adaptUpload, object, readFeed, text,
 } from './adapters';
-import type { WorkspaceApi } from './contracts';
+import type { SourceProbe, WorkspaceApi } from './contracts';
 
 export const apiOrigin = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
 const transport = axios.create({ baseURL: apiOrigin || undefined, timeout: 5000 });
@@ -66,6 +66,14 @@ async function read<T>(path: string, signal: AbortSignal, adapt: (value: unknown
 const noBody = () => undefined;
 const recordId = encodeURIComponent;
 
+function readProbe(value: unknown): SourceProbe {
+  const entry = object(value);
+  return {
+    status: entry?.status === 'connected' ? 'connected' : 'disconnected',
+    detail: text(entry?.detail),
+  };
+}
+
 export const checkHealth = (signal: AbortSignal) => read('/api/system/health', signal, adaptHealth);
 
 export const realApi: WorkspaceApi = {
@@ -103,7 +111,8 @@ export const realApi: WorkspaceApi = {
   removeEvent: (id, signal) => request(() => transport.delete('/api/alerts/' + recordId(id), { signal }), noBody),
   sources: signal => read('/api/cameras/', signal, adaptSources),
   addSource: (draft, signal) => request(() => transport.post('/api/cameras/', draft, { signal }), noBody),
-  probeSource: (id, signal) => read('/api/cameras/' + recordId(id) + '/status', signal, noBody, false),
+  editSource: (id, draft, signal) => request(() => transport.put('/api/cameras/' + recordId(id), draft, { signal }), noBody),
+  probeSource: (id, signal) => read('/api/cameras/' + recordId(id) + '/status', signal, readProbe, false),
   removeSource: (id, signal) => request(() => transport.delete('/api/cameras/' + recordId(id), { signal }), noBody),
   monitoring: signal => read('/api/live/status', signal, adaptMonitor),
   start: async (source, signal) => {

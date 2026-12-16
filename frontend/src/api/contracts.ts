@@ -124,6 +124,11 @@ export interface Source {
   lastChecked: string | null;
 }
 
+export interface SourceProbe {
+  status: 'connected' | 'disconnected';
+  detail: string | null;
+}
+
 export interface FeedEvent {
   label: string;
   score: number | null;
@@ -176,7 +181,8 @@ export interface WorkspaceApi {
   removeEvent(id: string, signal: AbortSignal): Promise<void>;
   sources(signal: AbortSignal): Promise<Source[]>;
   addSource(draft: SourceDraft, signal: AbortSignal): Promise<void>;
-  probeSource(id: string, signal: AbortSignal): Promise<void>;
+  editSource(id: string, draft: SourceDraft, signal: AbortSignal): Promise<void>;
+  probeSource(id: string, signal: AbortSignal): Promise<SourceProbe>;
   removeSource(id: string, signal: AbortSignal): Promise<void>;
   monitoring(signal: AbortSignal): Promise<MonitorStatus>;
   start(source: string, signal: AbortSignal): Promise<void>;
