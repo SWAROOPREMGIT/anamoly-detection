@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Activity, BellOff, Camera, Play, ShieldAlert, Square, VideoOff } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiOrigin } from '../api/client';
 import type { FeedEvent } from '../api/contracts';
 import { usePreferences } from '../providers/Preferences';
@@ -40,7 +40,9 @@ export default function LiveMonitoring() {
   const monitor = useQuery(api.monitoring, 12_000);
   const sources = useQuery(api.sources);
   const action = useAction();
-  const [source, setSource] = useState('');
+  const [searchParams] = useSearchParams();
+  // Allows "Monitor" on the Sources page to preselect that camera.
+  const [source, setSource] = useState(searchParams.get('source') ?? '');
   const [confirmed, setConfirmed] = useState(false);
   const [events, setEvents] = useState<FeedEvent[]>([]);
   const [connectionAttempt, retryConnection] = useState(0);

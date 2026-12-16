@@ -163,14 +163,31 @@ def camera_status(camera_id: str):
         source_val = source
 
     status = "disconnected"
+    detail: Optional[str] = None
+    cap = None
     try:
         cap = cv2.VideoCapture(source_val)
+        # Bound network stream waits where the backend supports it.
+        for prop_name, value in (("CAP_PROP_OPEN_TIMEOUT_MSEC", 5000), ("CAP_PROP_READ_TIMEOUT_MSEC", 5000)):
+            prop = getattr(cv2, prop_name, None)
+            if prop is not None:
+                try:
+                    cap.set(prop, value)
+                except Exception:
+                    pass
         if cap.isOpened():
             ret, _ = cap.read()
             status = "connected" if ret else "disconnected"
-        cap.release()
+            if not ret:
+                detail = "The source opened but returned no frames."
+        else:
+            detail = f"Could not open source '{source}'."
     except Exception as exc:
+        detail = str(exc)
         logger.warning("Camera %s status check failed: %s", camera_id, exc)
+    finally:
+        if cap is not None:
+            cap.release()
 
     # Update stored status
     cameras = _load_cameras()
@@ -180,4 +197,4 @@ def camera_status(camera_id: str):
             c["last_checked"] = datetime.now(timezone.utc).isoformat()
     _save_cameras(cameras)
 
-    return jsonify({"camera_id": camera_id, "status": status}), 200
+    return jsonify({"camera_id": camera_id, "status": status, "detail": detail}), 200

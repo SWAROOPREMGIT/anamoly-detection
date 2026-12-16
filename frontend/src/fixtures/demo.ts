@@ -75,6 +75,9 @@ export function createDemoApi(): WorkspaceApi {
     addSource: async draft => {
       sources = [...sources, { ...draft, id: 'demo-source-' + ++sequence, status: 'disconnected', lastChecked: null }];
     },
+    editSource: async (id, draft) => {
+      sources = sources.map(source => source.id === id ? { ...source, ...draft } : source);
+    },
     probeSource: async () => { throw new Error('Source checks require a connected backend.'); },
     removeSource: async id => { sources = sources.filter(source => source.id !== id); },
     monitoring: async () => monitoring,

@@ -1,0 +1,134 @@
+/* 3D loading scene, built entirely from the existing design tokens. */
+.loading-screen {
+  position: relative; display: grid; place-items: center; align-content: center;
+  gap: var(--space-6); min-height: min(72vh, 560px); padding: var(--space-10) var(--space-5);
+  perspective: 1000px; text-align: center; overflow: hidden;
+}
+.loading-screen-full { min-height: 100dvh; }
+
+/* ---- 3D scene ---- */
+.loading-scene {
+  position: relative; width: 220px; height: 220px;
+  transform-style: preserve-3d;
+}
+.loading-scene::before {
+  content: ''; position: absolute; inset: 16%; border-radius: 50%;
+  background: radial-gradient(circle, var(--accent) 0%, transparent 66%);
+  opacity: .14; filter: blur(4px);
+}
+.loading-grid {
+  position: absolute; left: 50%; top: 58%; width: 460px; height: 460px; margin-left: -230px;
+  transform: rotateX(76deg) translateZ(-60px);
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 34px 34px;
+  -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 68%);
+  mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 68%);
+  opacity: .5; animation: loading-grid-drift 9s linear infinite;
+}
+.loading-rings {
+  position: absolute; inset: 6px; transform-style: preserve-3d;
+  animation: loading-rings-spin 18s linear infinite;
+}
+.loading-rings span { position: absolute; inset: 0; border: 1px solid var(--control-border); border-radius: 50%; }
+.loading-rings span:nth-child(1) { transform: rotateX(70deg); }
+.loading-rings span:nth-child(2) { transform: rotateX(70deg) rotateY(58deg); border-color: var(--accent); opacity: .72; }
+.loading-rings span:nth-child(3) { transform: rotateY(68deg) rotateZ(18deg); }
+.loading-rings span:nth-child(4) { transform: rotateX(22deg) rotateY(42deg) scale(.7); border-style: dashed; }
+.loading-core {
+  position: absolute; inset: 0; margin: auto; width: 64px; height: 64px;
+  transform-style: preserve-3d; animation: loading-core-spin 8s linear infinite;
+}
+.loading-core span {
+  position: absolute; inset: 0; border: 1px solid var(--accent);
+  background: linear-gradient(135deg, var(--surface), transparent 62%);
+  box-shadow: inset 0 0 22px rgb(0 0 0 / 45%);
+}
+.loading-core span:nth-child(1) { transform: translateZ(32px); }
+.loading-core span:nth-child(2) { transform: rotateY(180deg) translateZ(32px); }
+.loading-core span:nth-child(3) { transform: rotateY(90deg) translateZ(32px); }
+.loading-core span:nth-child(4) { transform: rotateY(-90deg) translateZ(32px); }
+.loading-core span:nth-child(5) { transform: rotateX(90deg) translateZ(32px); }
+.loading-core span:nth-child(6) { transform: rotateX(-90deg) translateZ(32px); }
+.loading-particles { position: absolute; inset: 0; transform-style: preserve-3d; }
+.loading-particles i {
+  position: absolute; width: 3px; height: 3px; border-radius: 50%;
+  background: var(--accent-fg); box-shadow: 0 0 8px var(--accent); opacity: .55;
+  animation: loading-particle-float 6s ease-in-out infinite alternate;
+}
+.loading-particles i:nth-child(1) { left: 10%; top: 20%; animation-duration: 5.2s; }
+.loading-particles i:nth-child(2) { left: 82%; top: 28%; animation-duration: 7.1s; animation-delay: -.8s; }
+.loading-particles i:nth-child(3) { left: 26%; top: 72%; animation-duration: 6.4s; animation-delay: -1.6s; }
+.loading-particles i:nth-child(4) { left: 74%; top: 78%; animation-duration: 5.7s; animation-delay: -2.1s; }
+.loading-particles i:nth-child(5) { left: 48%; top: 8%; animation-duration: 8.2s; animation-delay: -.4s; }
+.loading-particles i:nth-child(6) { left: 8%; top: 52%; animation-duration: 6.9s; animation-delay: -2.8s; }
+.loading-particles i:nth-child(7) { left: 90%; top: 56%; animation-duration: 5.4s; animation-delay: -1.2s; }
+.loading-particles i:nth-child(8) { left: 40%; top: 88%; animation-duration: 7.6s; animation-delay: -3.2s; }
+.loading-particles i:nth-child(9) { left: 60%; top: 46%; animation-duration: 6.1s; animation-delay: -2.4s; }
+.loading-particles i:nth-child(10) { left: 20%; top: 40%; animation-duration: 8.8s; animation-delay: -1s; }
+.loading-scan {
+  position: absolute; left: 8%; right: 8%; top: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0; animation: loading-scan 3.6s ease-in-out infinite;
+}
+
+/* ---- readout ---- */
+.loading-readout { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.loading-label {
+  margin: 0; color: var(--secondary); font-size: 12px; font-weight: 540;
+  letter-spacing: .16em; text-transform: uppercase;
+}
+.loading-percent {
+  color: var(--text); font-size: clamp(34px, 5vw, 46px); font-weight: 560;
+  line-height: 1; letter-spacing: -.045em; font-variant-numeric: tabular-nums;
+}
+.loading-percent span {
+  margin-left: 4px; color: var(--accent-fg); font-size: .42em;
+  letter-spacing: 0; vertical-align: super;
+}
+.loading-track {
+  width: min(280px, 64vw); height: 3px; border-radius: 999px; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border);
+}
+.loading-track span {
+  display: block; height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--accent-fg));
+  box-shadow: 0 0 12px var(--accent); transition: width 90ms linear;
+}
+.loading-meta {
+  margin: 0; color: var(--muted); font-size: 10px; font-weight: 540;
+  letter-spacing: .18em; text-transform: uppercase;
+}
+
+@keyframes loading-rings-spin {
+  from { transform: rotateZ(0deg); }
+  to   { transform: rotateZ(360deg); }
+}
+@keyframes loading-core-spin {
+  from { transform: rotateX(-22deg) rotateY(0deg); }
+  to   { transform: rotateX(-22deg) rotateY(360deg); }
+}
+@keyframes loading-grid-drift {
+  from { background-position: 0 0, 0 0; }
+  to   { background-position: 0 34px, 34px 0; }
+}
+@keyframes loading-particle-float {
+  from { transform: translate3d(0, 0, -20px); opacity: .22; }
+  to   { transform: translate3d(6px, -14px, 30px); opacity: .8; }
+}
+@keyframes loading-scan {
+  0%   { top: 12%; opacity: 0; }
+  25%  { opacity: .5; }
+  75%  { opacity: .5; }
+  100% { top: 88%; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-grid, .loading-rings, .loading-core, .loading-particles i, .loading-scan { animation: none; }
+}
+:root[data-motion='reduce'] .loading-grid,
+:root[data-motion='reduce'] .loading-rings,
+:root[data-motion='reduce'] .loading-core,
+:root[data-motion='reduce'] .loading-particles i,
+:root[data-motion='reduce'] .loading-scan { animation: none; }
