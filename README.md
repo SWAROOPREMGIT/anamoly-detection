@@ -44,11 +44,11 @@ Shapes: RGB `(3, 16, 112, 112)`, flow `(2, 16, 112, 112)`, label 1 = Fight, 0 = 
 
 ---
 
-# AnomalyGuard AI â€” Integrated Backend & Real-Time Anomaly Detection
+# VeoNex â€” Integrated Backend & Real-Time Anomaly Detection
 
 ## Overview & Features
 
-AnomalyGuard AI combines:
+VeoNex combines:
 1. **Real-Time Camera Monitoring & Alerting (`abhishek-realtime-alerts`)**: Dedicated threaded USB/RTSP camera capture, bounded backpressure frame buffer, 16-frame/8-shift sliding window, deterministic Dummy mode + model adapters, consecutive-clip confidence validation, per-incident cooldown, pre/post-event MP4/AVI recording, persistent event logs, and Email/SMS/audible notifications.
 2. **Two-Stream Fight/NonFight Upload Detection (`prem`)**: Pre-trained RGB + Farneback Optical Flow ResNet-18 late-fusion classifier (`backend/models/rgb_model.pth`, `flow_model.pth`, `model_config.pth`).
 3. **Experimental Pose-Based Fall & Intrusion Prototypes (`prem`)**: MediaPipe PoseLandmarker Lite (`backend/models/pose_landmarker_lite.task`) heuristic prototypes for torso-angle/hip-drop fall detection and normalized restricted-zone intrusion detection. *(Experimental prototypes only â€” not validated safety-critical detectors.)*

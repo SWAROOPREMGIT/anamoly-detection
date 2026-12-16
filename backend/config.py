@@ -143,6 +143,35 @@ class Config:
     SMS_FROM_NUMBER: str = os.environ.get("SMS_FROM_NUMBER", "")
     SMS_TO_NUMBER: str = os.environ.get("SMS_TO_NUMBER", "")
 
+    # --- Emergency notification providers (all optional) ---
+    SMS_PROVIDER: str = os.environ.get("SMS_PROVIDER", "").strip().lower()
+    SMS_SENDER_ID: str = os.environ.get("SMS_SENDER_ID", "")
+    SMS_ACCOUNT_SID: str = os.environ.get("SMS_ACCOUNT_SID", "")
+    SMS_AUTH_TOKEN: str = os.environ.get("SMS_AUTH_TOKEN", "")
+    WHATSAPP_PROVIDER: str = os.environ.get("WHATSAPP_PROVIDER", "").strip().lower()
+    WHATSAPP_ACCESS_TOKEN: str = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
+    WHATSAPP_PHONE_NUMBER_ID: str = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "")
+    WHATSAPP_TEMPLATE_NAME: str = os.environ.get("WHATSAPP_TEMPLATE_NAME", "")
+    WHATSAPP_TEMPLATE_LANG: str = os.environ.get("WHATSAPP_TEMPLATE_LANG", "en")
+    EMAIL_PROVIDER: str = os.environ.get("EMAIL_PROVIDER", "smtp").strip().lower()
+    EMAIL_FROM_ADDRESS: str = os.environ.get(
+        "EMAIL_FROM_ADDRESS", os.environ.get("ALERT_EMAIL_FROM", "")
+    )
+    BREVO_API_KEY: str = os.environ.get("BREVO_API_KEY", "")
+    BREVO_SENDER_EMAIL: str = os.environ.get("BREVO_SENDER_EMAIL", "")
+    BREVO_SENDER_NAME: str = os.environ.get("BREVO_SENDER_NAME", "VeoNex")
+    DASHBOARD_BASE_URL: str = os.environ.get("DASHBOARD_BASE_URL", "http://localhost:5173").rstrip("/")
+    NOTIFICATION_WORKER_ENABLED: bool = (
+        os.environ.get("NOTIFICATION_WORKER_ENABLED", "true").lower() == "true"
+    )
+    NOTIFICATION_MAX_ATTEMPTS: int = int(os.environ.get("NOTIFICATION_MAX_ATTEMPTS", "3"))
+    NOTIFICATION_RETRY_DELAY_SECONDS: float = float(
+        os.environ.get("NOTIFICATION_RETRY_DELAY_SECONDS", "1.0")
+    )
+    OTP_TTL_SECONDS: int = int(os.environ.get("OTP_TTL_SECONDS", "600"))
+    EMAIL_VERIFY_TTL_SECONDS: int = int(os.environ.get("EMAIL_VERIFY_TTL_SECONDS", "86400"))
+    OTP_RESEND_SECONDS: int = int(os.environ.get("OTP_RESEND_SECONDS", "60"))
+
     ALARM_ENABLED: bool = os.environ.get("ALARM_ENABLED", "true").lower() == "true"
     ALARM_FREQUENCY_HZ: int = int(os.environ.get("ALARM_FREQUENCY_HZ", "880"))
     ALARM_DURATION_SECONDS: float = float(

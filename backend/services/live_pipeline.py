@@ -96,6 +96,8 @@ class LivePipeline:
             cooldown_seconds=Config.ALERT_COOLDOWN_SECONDS
         )
         self._notifications = notification_service or NotificationService()
+        # Keep beeping while the incident stays confirmed.
+        self._notifications.alarm.continuous = True
         self._recorder: Optional[EventClipRecorder] = None
 
         self.latest_result: Optional[Dict[str, Any]] = None
@@ -332,9 +334,14 @@ class LivePipeline:
         cam_id = self.camera_id or str(self.source or "default")
         prediction = self._adapter.predict_clip(clip.frames)
         streams = prediction.get("stream_probabilities") or {}
+        raw_class = prediction["class"]
+        reported_class = raw_class
+        if raw_class in self._adapter.anomaly_classes and float(prediction["confidence"]) < self._validator.confidence_threshold:
+            # Below the existing confirmation threshold, do not call it violence.
+            reported_class = "Uncertain"
         logger.info(
             "Live inference window | camera=%s | clip=%d | frames=%d | mode=%s | "
-            "rgb=%s | flow=%s | fusion_weights=%s | fused=%s | final=%s (%.4f) | at=%s",
+            "rgb=%s | flow=%s | fusion_weights=%s | fused=%s | final=%s raw=%s (%.4f) | at=%s",
             cam_id,
             clip.clip_index,
             len(clip.frames),
@@ -343,15 +350,19 @@ class LivePipeline:
             streams.get("flow"),
             prediction.get("fusion_weights"),
             prediction["all_probabilities"],
-            prediction["class"],
+            reported_class,
+            raw_class,
             float(prediction["confidence"]),
             datetime.now(timezone.utc).isoformat(),
         )
 
         outcome = self._validator.evaluate(
-            prediction["class"],
+            raw_class,
             float(prediction["confidence"]),
         )
+        if not outcome.confirmed and self._notifications.alarm.is_playing:
+            # Violence rate dropped: stop the repeating alarm.
+            self._notifications.alarm.reset()
 
         alert_record: Optional[Dict[str, Any]] = None
         alert_status = "idle"
@@ -426,7 +437,8 @@ class LivePipeline:
             "clip_index": clip.clip_index,
             "start_frame": clip.start_frame,
             "end_frame": clip.end_frame,
-            "class": prediction["class"],
+            "class": reported_class,
+            "raw_class": raw_class,
             "confidence": prediction["confidence"],
             "probabilities": prediction["all_probabilities"],
             "stream_probabilities": prediction.get("stream_probabilities"),
@@ -454,11 +466,24 @@ class LivePipeline:
         try:
             if __package__ and __package__.startswith("backend."):
                 from .account_service import notify_camera_alert
+                from .emergency_notification_service import enqueue_alert
             else:
                 from services.account_service import notify_camera_alert
+                from services.emergency_notification_service import enqueue_alert
+        except Exception:
+            logger.warning("Personal notification modules unavailable.", exc_info=True)
+            return
+
+        try:
             notify_camera_alert(alert)
         except Exception:
-            logger.warning("Personal notification dispatch failed.", exc_info=True)
+            logger.warning("In-app notification dispatch failed.", exc_info=True)
+
+        try:
+            # Queue only: delivery happens on the notification worker.
+            enqueue_alert(alert)
+        except Exception:
+            logger.warning("Emergency notification dispatch failed.", exc_info=True)
 
     def _inference_loop(self) -> None:
         """Worker thread: consume buffered frames -> sliding window -> model -> alerts."""

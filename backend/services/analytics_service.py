@@ -218,3 +218,41 @@ def get_performance() -> Dict[str, Any]:
         "confidence_histogram": conf_buckets,
         "training_metrics": training_data,
     }
+
+
+def get_evaluation_reports() -> List[Dict[str, Any]]:
+    """
+    Load genuine saved evaluation reports from the results folder.
+
+    Only version-1 reports with a validation/synthetic kind and measured
+    metrics are returned. Nothing is synthesized when evidence is missing.
+    """
+    reports: List[Dict[str, Any]] = []
+    results_dir = Config.RESULTS_FOLDER
+    if not os.path.isdir(results_dir):
+        return reports
+
+    seen = set()
+    for fname in sorted(os.listdir(results_dir)):
+        if not fname.endswith("_evaluation.json"):
+            continue
+        path = os.path.join(results_dir, fname)
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except Exception as exc:
+            logger.warning("Could not read evaluation report %s: %s", fname, exc)
+            continue
+        if not isinstance(data, dict) or data.get("version") != 1:
+            continue
+        if data.get("kind") not in ("validation", "synthetic"):
+            continue
+        if not isinstance(data.get("metrics"), dict) or not data["metrics"]:
+            continue
+        key = (data.get("model"), data.get("kind"), data.get("dataset"), data.get("split"))
+        if key in seen:
+            continue
+        seen.add(key)
+        data.setdefault("source_file", fname)
+        reports.append(data)
+    return reports

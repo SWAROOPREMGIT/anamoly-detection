@@ -700,6 +700,36 @@ def test_live_pipeline_end_to_end_with_dummy_and_flask_routes(tmp_path, monkeypa
     assert resp_alerts.get_json()["total"] == 1
 
 
+def test_live_low_confidence_anomaly_is_reported_as_uncertain(tmp_path, monkeypatch):
+    monkeypatch.setattr(Config, "RESULTS_FOLDER", str(tmp_path / "results"))
+    monkeypatch.setattr(Config, "EVENTS_FOLDER", str(tmp_path / "events"))
+    monkeypatch.setattr(Config, "TARGET_CAPTURE_FPS", 120.0)
+    monkeypatch.setattr(Config, "NOTIFICATION_TEST_MODE", True)
+
+    frames = _make_bgr_frames(40, height=64, width=80)
+    pipeline = LivePipeline(
+        adapter=DummyClassifierAdapter(scenario="low_confidence_anomaly"),
+        capture_factory=lambda s: FakeVideoCapture(s, opened=True, frames=frames),
+    )
+    assert pipeline.start("0", sequence_length=16, window_shift=8) is True
+    try:
+        deadline = time.monotonic() + 5.0
+        result = None
+        while time.monotonic() < deadline:
+            result = pipeline.get_status()["latest_result"]
+            if result:
+                break
+            time.sleep(0.03)
+
+        assert result is not None
+        assert result["class"] == "Uncertain"
+        assert result["raw_class"] == "Fight"
+        assert result["confidence"] < result["threshold"]
+        assert result["confirmed_anomaly"] is False
+    finally:
+        pipeline.stop(timeout=3.0)
+
+
 # ------------------------------------------------------------------ #
 # 16. Model Adapters Compatibility
 # ------------------------------------------------------------------ #
@@ -871,3 +901,24 @@ def test_email_unconfigured_and_test_mode_notifications():
     res = mocked.send(event)
     assert res["status"] == "mocked"
     assert len(mocked.sent_messages) == 1
+
+def test_continuous_alarm_repeats_until_stopped():
+    calls = []
+
+    def backend(freq: int, dur: float, stop_evt: threading.Event) -> None:
+        calls.append(dur)
+        if len(calls) >= 3:
+            stop_evt.set()
+
+    alarm = AudibleAlarmNotifier(
+        enabled=True,
+        duration_seconds=1.5,
+        continuous=True,
+        test_mode=False,
+        sound_backend=backend,
+        async_playback=False,
+    )
+    result = alarm.trigger({"event_id": "loop"})
+    assert result["status"] == "triggered"
+    assert len(calls) == 3
+    assert all(duration <= 0.35 for duration in calls)
