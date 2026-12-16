@@ -21,6 +21,42 @@ export interface AssociatedCamera {
   createdAt: string | null;
 }
 
+export interface AccountProfile {
+  user: AccountUser;
+  contact: {
+    fullName: string | null;
+    email: string | null;
+    mobileNumber: string | null;
+    whatsappNumber: string | null;
+    countryCode: string;
+    sameWhatsapp: boolean;
+  };
+  verification: { email: boolean; phone: boolean; whatsapp: boolean };
+  preferences: { sms: boolean; whatsapp: boolean; email: boolean };
+}
+
+export interface ChannelDelivery {
+  id: number;
+  eventId: string;
+  eventType: string | null;
+  cameraId: string | null;
+  channel: string;
+  recipient: string | null;
+  confidence: number | null;
+  status: string;
+  providerMessageId: string | null;
+  createdAt: string | null;
+  sentAt: string | null;
+  error: string | null;
+  attempts: number;
+}
+
+export interface OtpResult {
+  status: string;
+  detail: string | null;
+  expiresAt: string | null;
+}
+
 export interface AccountNotification {
   id: number;
   alertId: string | null;
@@ -106,6 +142,71 @@ export function readUnread(value: unknown): number {
   return count(object(value)?.unread) ?? 0;
 }
 
+export function readProfile(value: unknown): AccountProfile | null {
+  const item = object(value);
+  const user = readUser(item?.user);
+  if (!item || !user) return null;
+  const contact = object(item.contact);
+  const verification = object(item.verification);
+  const preferences = object(item.preferences);
+  return {
+    user,
+    contact: {
+      fullName: text(contact?.fullName),
+      email: text(contact?.email),
+      mobileNumber: text(contact?.mobileNumber),
+      whatsappNumber: text(contact?.whatsappNumber),
+      countryCode: text(contact?.countryCode) ?? '+91',
+      sameWhatsapp: contact?.sameWhatsapp === true,
+    },
+    verification: {
+      email: verification?.email === true,
+      phone: verification?.phone === true,
+      whatsapp: verification?.whatsapp === true,
+    },
+    preferences: {
+      sms: preferences?.sms === true,
+      whatsapp: preferences?.whatsapp === true,
+      email: preferences?.email === true,
+    },
+  };
+}
+
+function readDelivery(value: unknown): ChannelDelivery | null {
+  const item = object(value);
+  const id = count(item?.id);
+  const channel = text(item?.channel);
+  if (!item || id === null || !channel) return null;
+  return {
+    id, channel,
+    eventId: text(item.eventId) ?? '—',
+    eventType: text(item.eventType),
+    cameraId: text(item.cameraId),
+    recipient: text(item.recipient),
+    confidence: probability(item.confidence),
+    status: text(item.status) ?? 'unknown',
+    providerMessageId: text(item.providerMessageId),
+    createdAt: text(item.createdAt),
+    sentAt: text(item.sentAt),
+    error: text(item.error),
+    attempts: count(item.attempts) ?? 0,
+  };
+}
+
+export const readDeliveries = (value: unknown): ChannelDelivery[] => {
+  const list = object(value)?.history;
+  return Array.isArray(list) ? list.flatMap(item => readDelivery(item) ?? []) : [];
+};
+
+export function readOtpResult(value: unknown): OtpResult {
+  const result = object(object(value)?.result);
+  return {
+    status: text(result?.status) ?? 'unknown',
+    detail: text(result?.detail),
+    expiresAt: text(result?.expiresAt),
+  };
+}
+
 async function call<T>(operation: () => Promise<{ data: unknown }>, adapt: (value: unknown) => T): Promise<T> {
   try {
     const { data } = await operation();
@@ -142,5 +243,34 @@ export const accountApi = {
       value => ({ notification: readNotification(object(value)?.notification), unread: count(object(value)?.unread) ?? 0 })),
   markAllRead: (signal: AbortSignal) =>
     call(() => transport.post('/api/account/notifications/read-all', undefined, { signal }), done),
+  profile: (signal: AbortSignal) => call(
+    () => transport.get('/api/account/profile', { signal }),
+    value => readProfile(object(value)?.profile)),
+  updateProfile: (draft: {
+    fullName?: string; email?: string; countryCode?: string; mobileNumber?: string;
+    whatsappNumber?: string; sameWhatsapp?: boolean;
+  }, signal: AbortSignal) => call(
+    () => transport.put('/api/account/profile', draft, { signal }),
+    value => readProfile(object(value)?.profile)),
+  updatePreferences: (draft: { sms: boolean; whatsapp: boolean; email: boolean }, signal: AbortSignal) =>
+    call(() => transport.put('/api/account/notifications/preferences', draft, { signal }), value => {
+      const preferences = object(object(value)?.preferences);
+      return { sms: preferences?.sms === true, whatsapp: preferences?.whatsapp === true, email: preferences?.email === true };
+    }),
+  sendOtp: (channel: 'phone' | 'whatsapp' | 'email', signal: AbortSignal) => call(
+    () => transport.post('/api/account/send-otp', { channel }, { signal }), readOtpResult),
+  verifyPhone: (code: string, signal: AbortSignal) => call(
+    () => transport.post('/api/account/verify-phone', { code }, { signal }), done),
+  verifyWhatsapp: (code: string, signal: AbortSignal) => call(
+    () => transport.post('/api/account/verify-whatsapp', { code }, { signal }), done),
+  verifyEmail: (token: string, signal: AbortSignal) => call(
+    () => transport.post('/api/account/verify-email', { token }, { signal }), done),
+  requestEmailVerification: (signal: AbortSignal) => call(
+    () => transport.post('/api/account/send-otp', { channel: 'email' }, { signal }), readOtpResult),
+  history: (signal: AbortSignal, channel?: string) => call(
+    () => transport.get('/api/account/notifications/history', { signal, params: channel ? { channel } : undefined }),
+    readDeliveries),
+  testNotification: (channel: 'sms' | 'whatsapp' | 'email', signal: AbortSignal) => call(
+    () => transport.post('/api/account/notifications/test', { channel }, { signal }), done),
   streamUrl: () => apiOrigin + '/api/account/notifications/stream',
 };

@@ -29,7 +29,7 @@ export default function App() {
 
   // Show the 3D splash on first load, but never hold the app longer than 3.5s.
   if (!maximumElapsed && (!minimumElapsed || health.loading)) {
-    return <LoadingScreen full label="Starting AnomalyGuard" />;
+    return <LoadingScreen full label="Starting VeoNex" />;
   }
 
   return <Workspace>

@@ -18,7 +18,8 @@ export default function Dashboard() {
   const summary = useMemo(() => results.data ? activitySummary(results.data) : null, [results.data]);
   const activity = summary ? dailyActivity(summary.analyzed, days) : [];
   const ready = status.data?.modelLoaded === true;
-  const validation = evaluations.some(value => value.kind === 'validation' && Object.keys(value.metrics).length > 0);
+  const validationEvidence = evaluations.find(value => value.kind === 'validation' && Object.keys(value.metrics).length > 0);
+  const validation = !!validationEvidence;
   const backend = health.data ? 'Connected' : health.loading ? 'Checking' : 'Unavailable';
   return <div className="stack overview">
     <PageHeader title="Overview" description="Review video analyses, model readiness, and research results."
@@ -52,8 +53,10 @@ export default function Dashboard() {
             <span>{model.data?.name ?? 'Checkpoint status'}</span></div>
             <Status tone={ready ? 'success' : 'neutral'}>{demo ? 'Example' : ready ? 'Loaded' : status.data?.modelLoaded === false ? 'Unloaded' : 'Unknown'}</Status></div>
           <div className="readiness-row"><Layers3 size={16} aria-hidden /><div><strong>Model evaluation</strong>
-            <span>Validation evidence</span></div>
-            <Status tone={validation ? 'success' : 'neutral'}>{validation ? 'Imported' : 'Pending'}</Status></div>
+            <span>{validationEvidence
+              ? `${validationEvidence.dataset} · ${validationEvidence.model} · ${validationEvidence.samples ?? 'measured'} clips`
+              : 'Validation evidence'}</span></div>
+            <Status tone={validation ? 'success' : 'neutral'}>{validation ? 'Completed' : 'Pending'}</Status></div>
         </div>
         <div className="panel-foot inline-between">
           <Link to="/models"><TextLink>Model Laboratory</TextLink></Link>

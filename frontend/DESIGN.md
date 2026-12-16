@@ -1,4 +1,4 @@
-# AnomalyGuard design system
+# VeoNex design system
 
 Obsidian uses pure black, and Porcelain uses pure white. CSS custom properties define surfaces, borders, readable foregrounds, actions and status colors. Champagne is reserved for active navigation, focus outlines and measured chart emphasis. Green denotes a healthy connection or verified state. Amber denotes a pending decision or an explicit demo. Red denotes errors or flagged classifications. Each signal includes text.
 

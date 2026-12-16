@@ -26,13 +26,13 @@ const settings = { to: '/settings', label: 'Settings', icon: Settings };
 const routes = [...groups.flatMap(group => group.links), settings];
 
 function Brand({ dismiss }: { dismiss?: () => void }) {
-  return <Link to="/" className="brand" onClick={dismiss} aria-label="AnomalyGuard AI overview">
+  return <Link to="/" className="brand" onClick={dismiss} aria-label="VeoNex overview">
     <span className="brand-mark" aria-hidden>
       <svg viewBox="0 0 28 28" width="20" height="20" fill="none">
         <path d="M4 20 12.2 6l4.2 7.1m1.5 2.8 2.4 4.1M9 20l4.4-7.6L18 20m1.5-9h4.3m-2.1-2.1v4.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </span>
-    <span>AnomalyGuard <b>AI</b></span>
+    <span>VeoNex</span>
   </Link>;
 }
 

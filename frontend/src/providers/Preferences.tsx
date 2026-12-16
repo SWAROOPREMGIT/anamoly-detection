@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, checkHealth, realApi } from '../api/client';
+import { loadEvaluations } from '../api/evaluations';
 import { createDemoApi } from '../fixtures/demo';
 import { useQuery } from '../hooks/useQuery';
 import { parseEvaluation, type Evaluation, type ModelId } from '../research/artifacts';
@@ -35,6 +36,24 @@ function usePreferenceState() {
   const status = useQuery(api.status, 30_000);
   const unreachable = health.cause instanceof ApiError && (health.cause.kind === 'offline' || health.cause.kind === 'timeout');
   const healthLabel = health.data ? 'Online' : health.loading ? 'Checking' : unreachable ? 'Offline' : 'Unavailable';
+
+  // Load measured evaluation evidence saved by the backend (never synthesized).
+  const backendOnline = health.data !== null;
+  useEffect(() => {
+    if (demo || !backendOnline) return;
+    const controller = new AbortController();
+    void loadEvaluations(controller.signal).then(reports => {
+      if (controller.signal.aborted || !reports.length) return;
+      setEvaluations(previous => {
+        const merged = [...previous];
+        for (const report of reports) {
+          if (!merged.some(value => value.model === report.model && value.kind === report.kind)) merged.push(report);
+        }
+        return merged;
+      });
+    }).catch(() => { /* Evaluation evidence is optional; the dashboard shows Pending without it. */ });
+    return () => controller.abort();
+  }, [demo, backendOnline]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

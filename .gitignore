@@ -28,6 +28,7 @@ backend/results/*.json
 backend/results/*.db
 backend/results/*.db-wal
 backend/results/*.db-shm
+backend/results/notification_outbox.log
 results/*.avi
 
 # Fall detection validation data and temporary diagnostics

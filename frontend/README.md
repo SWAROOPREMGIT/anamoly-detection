@@ -1,4 +1,4 @@
-# AnomalyGuard AI frontend
+# VeoNex frontend
 
 React, TypeScript, Vite, React Router, Axios, Recharts, and Lucide. The application uses the existing Flask API and can be reviewed with an explicit, generated-data demo.
 

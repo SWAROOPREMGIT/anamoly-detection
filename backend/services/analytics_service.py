@@ -544,4 +544,30 @@ def get_evaluation_reports() -> List[Dict[str, Any]]:
         except Exception as exc:
             logger.warning("Could not parse Intrusion validation JSON: %s", exc)
 
+    # 6. Saved v1 evaluation exports (for example the 400-clip Two-Stream validation).
+    if os.path.isdir(results_dir):
+        for fname in sorted(os.listdir(results_dir)):
+            if not fname.endswith("_evaluation.json"):
+                continue
+            try:
+                with open(os.path.join(results_dir, fname), "r", encoding="utf-8") as fh:
+                    data = json.load(fh)
+            except Exception as exc:
+                logger.warning("Could not parse evaluation JSON %s: %s", fname, exc)
+                continue
+            if not isinstance(data, dict) or data.get("version") != 1:
+                continue
+            if data.get("kind") not in ("validation", "synthetic") or not data.get("metrics"):
+                continue
+            if any(
+                report.get("model") == data.get("model")
+                and report.get("kind") == data.get("kind")
+                and report.get("dataset") == data.get("dataset")
+                for report in reports
+            ):
+                continue
+            report = dict(data)
+            report.setdefault("source_file", fname)
+            reports.append(report)
+
     return reports

@@ -53,7 +53,7 @@ export default function Settings() {
             onChange={event => setDemo(event.target.checked)} /><span aria-hidden /></label>
         </div>
         <Details items={[{ label: 'Frontend version', value: manifest.version, mono: true },
-          { label: 'Workspace', value: 'AnomalyGuard AI research prototype' }]} />
+          { label: 'Workspace', value: 'VeoNex research prototype' }]} />
       </div>
     </Panel>
   </div>;

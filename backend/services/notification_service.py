@@ -183,6 +183,7 @@ class AudibleAlarmNotifier:
         test_mode: Optional[bool] = None,
         sound_backend: Optional[Callable[[int, float, threading.Event], None]] = None,
         async_playback: bool = True,
+        continuous: bool = False,
     ) -> None:
         self.enabled = Config.ALARM_ENABLED if enabled is None else bool(enabled)
         self.frequency_hz = int(
@@ -194,6 +195,8 @@ class AudibleAlarmNotifier:
         self.test_mode = Config.NOTIFICATION_TEST_MODE if test_mode is None else bool(test_mode)
         self._sound_backend = sound_backend
         self.async_playback = async_playback
+        # When true, the beep repeats until stop()/reset() is called.
+        self.continuous = bool(continuous)
 
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
@@ -249,10 +252,18 @@ class AudibleAlarmNotifier:
         except Exception as exc:
             raise RuntimeError(f"No supported audio output device available: {exc}") from exc
 
+    def _run_backend(self) -> None:
+        """Play the tone once, or repeat short beeps while continuous."""
+        backend = self._sound_backend or self._default_sound_backend
+        while not self._stop_event.is_set():
+            duration = min(self.duration_seconds, 0.35) if self.continuous else self.duration_seconds
+            backend(self.frequency_hz, duration, self._stop_event)
+            if not self.continuous or self._stop_event.wait(0.2):
+                break
+
     def _play_worker(self) -> None:
         try:
-            backend = self._sound_backend or self._default_sound_backend
-            backend(self.frequency_hz, self.duration_seconds, self._stop_event)
+            self._run_backend()
         except Exception as exc:
             logger.warning("Audible alarm playback unsupported/failed: %s", exc)
         finally:
@@ -286,8 +297,7 @@ class AudibleAlarmNotifier:
 
         # Synchronous execution path (for deterministic tests with mocked backend)
         try:
-            backend = self._sound_backend or self._default_sound_backend
-            backend(self.frequency_hz, self.duration_seconds, self._stop_event)
+            self._run_backend()
             return {"status": "triggered", "detail": "Audible alarm played."}
         except Exception as exc:
             logger.warning("Audible alarm unavailable: %s", exc)
